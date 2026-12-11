@@ -1,0 +1,183 @@
+:root {
+  /* Brand Tokens */
+  --amazon-orange:       #FF9900;   /* ★ THE ACCENT — primary CTA, star fills     */
+  --amazon-yellow:       #F0C14B;   /* CTA button gradient (light), secondary warm */
+  --amazon-navy:         #131921;   /* header background — the most recognizable   */
+  --amazon-blue:         #007185;   /* links, secondary interactive, info text     */
+  --amazon-blue-hover:   #C7511F;   /* link hover — warms from blue to orange-red  */
+
+  /* Surface Tokens */
+  --white:               #FFFFFF;   /* card bg, modal bg, main content area        */
+  --page-bg:             #EAEDED;   /* page background — cool very light gray      */
+  --surface-nav:         #232F3E;   /* secondary nav bar (below main header)       */
+  --surface-card:        #FFFFFF;   /* card surfaces                               */
+  --border:              #D5D9D9;   /* card borders, table lines, input borders    */
+  --border-light:        #F0F2F2;   /* subtle dividers                             */
+
+  /* Text Tokens */
+  --text-primary:        #0F1111;   /* near-black — body and heading text          */
+  --text-secondary:      #565959;   /* muted body, metadata                        */
+  --text-muted:          #878787;   /* placeholder, disabled, tertiary             */
+  --text-link:           #007185;   /* default link color                          */
+  --text-price:          #B12704;   /* price text — dark red, not orange           */
+
+  /* Status Tokens */
+  --status-success:      #007600;   /* in-stock, success messages                 */
+  --status-error:        #CC0C39;   /* errors, out-of-stock                        */
+  --status-warning:      #FF9900;   /* warnings reuse the orange accent            */
+
+  /* Animation & Radius */
+  --transition:          0.1s linear;   /* Amazon instant speed                    */
+  --radius-sm:           4px;
+  --radius-md:           8px;
+  --radius-btn:          3px;   /* nearly square CTAs */
+}
+
+body {
+  background-color: var(--page-bg);
+  color: var(--text-primary);
+  font-family: "Amazon Ember", "Inter", Arial, sans-serif;
+  font-size: 0.875rem; /* Workhorse font size: 14px / 0.875rem */
+  line-height: 1.35;
+  margin: 0;
+  padding: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Amazon Links */
+a, .amz-link {
+  color: var(--text-link);
+  text-decoration: none;
+  transition: color var(--transition);
+  cursor: pointer;
+}
+
+a:hover, .amz-link:hover {
+  color: var(--amazon-blue-hover);
+  text-decoration: underline;
+}
+
+/* Amazon Cards */
+.amz-card {
+  background-color: var(--white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  transition: box-shadow var(--transition);
+}
+
+.amz-card:hover {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+/* Amazon Buttons */
+.btn-primary {
+  background: linear-gradient(to bottom, #F7DFA5, #F0C14B);
+  color: var(--text-primary);
+  border: 1px solid #A88734;
+  border-radius: 3px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  padding: 6px 16px;
+  cursor: pointer;
+  transition: filter var(--transition);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-shadow: 0 1px 0 rgba(255,255,255,0.4) inset;
+}
+
+.btn-primary:hover {
+  background: linear-gradient(to bottom, #F5D78E, #EEB933);
+}
+
+.btn-cta {
+  background: linear-gradient(to bottom, #FFB347, #FF9900);
+  border: 1px solid #E47911;
+  border-radius: 3px;
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  padding: 8px 20px;
+  cursor: pointer;
+  transition: filter var(--transition);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 1px 0 rgba(255,255,255,0.4) inset;
+}
+
+.btn-cta:hover {
+  background: linear-gradient(to bottom, #FFA533, #E68A00);
+}
+
+.btn-secondary {
+  background: linear-gradient(to bottom, #F7F8F8, #E7E9EC);
+  border: 1px solid #ADB1B8;
+  border-radius: 3px;
+  color: var(--text-primary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  padding: 6px 14px;
+  cursor: pointer;
+  transition: filter var(--transition);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.btn-secondary:hover {
+  background: linear-gradient(to bottom, #E7E9EC, #D9DCE1);
+}
+
+/* Amazon Field / Input */
+.amz-input, .amz-select {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  font-size: 0.875rem;
+  color: var(--text-primary);
+  background-color: var(--white);
+  transition: border-color 0.1s linear, box-shadow 0.1s linear;
+}
+
+.amz-input:focus, .amz-select:focus {
+  outline: none;
+  border-color: #E77600;
+  box-shadow: 0 0 0 3px rgba(228, 121, 17, 0.5);
+}
+
+/* Amazon Price Styling */
+.amz-price {
+  color: var(--text-price);
+  font-weight: 700;
+}
+
+/* Tables */
+.amz-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.amz-table th {
+  background-color: #F0F2F2;
+  color: var(--text-secondary);
+  font-weight: 600;
+  text-align: left;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.amz-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-light);
+  color: var(--text-primary);
+}
+
+.amz-table tr:hover {
+  background-color: #F7FAFA;
+}
