@@ -12,22 +12,20 @@ import {
   RefreshCw,
   Globe,
 } from "lucide-react";
+import { formatAdminTime } from "@/lib/adminFormat";
 import type { ScraperLogRow } from "@/lib/supabaseAdmin";
 
 function getYesterdayIso(): string {
-  const d = new Date();
-  d.setDate(d.getDate() - 1);
-  return d.toISOString().slice(0, 10);
+  const now = new Date(Date.now() - 86_400_000);
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Colombo", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
 export default function ScraperControlPage() {
   const [targetDate, setTargetDate] = useState(getYesterdayIso());
   const [selectedSource, setSelectedSource] = useState("VALIDATE_ALL");
   const [isRunning, setIsRunning] = useState(false);
-  const [consoleLogs, setConsoleLogs] = useState<string[]>([
-    "[SYSTEM] Connected to LankaPrice Supabase (`public.scraper_logs`) & live CBSL/HARTI endpoints.",
-    "[SYSTEM] Select a source and click 'Run Scraper / Validator' to execute and persist logs.",
-  ]);
+  const [consoleLogs, setConsoleLogs] = useState<string[]>([]);
+  const [historyError, setHistoryError] = useState(false);
   const [history, setHistory] = useState<ScraperLogRow[]>([]);
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
@@ -35,11 +33,13 @@ export default function ScraperControlPage() {
     try {
       const res = await fetch("/api/scraper", { cache: "no-store" });
       const json = await res.json();
-      if (json.success && Array.isArray(json.logs)) {
+      if (!res.ok || !json.success) throw new Error("Logs could not be loaded.");
+      setHistoryError(false);
+      if (Array.isArray(json.logs)) {
         setHistory(json.logs);
       }
     } catch (e) {
-      console.error("Failed to fetch scraper logs:", e);
+      setHistoryError(true);
     }
   }, []);
 
@@ -51,7 +51,7 @@ export default function ScraperControlPage() {
     const src = sourceOverride || selectedSource;
     setIsRunning(true);
     setConsoleLogs((prev) => [
-      `[${new Date().toLocaleTimeString()}] Starting live run: ${src} (targetDate=${targetDate})...`,
+      `[${formatAdminTime(new Date().toISOString())}] Starting live run: ${src} (targetDate=${targetDate})...`,
       ...prev,
     ]);
 
@@ -90,16 +90,16 @@ export default function ScraperControlPage() {
 
   return (
     <div className="space-y-4">
+      {historyError ? <p role="alert" className="workspace-notice">Scraper history could not be refreshed. Try Refresh Logs again.</p> : null}
       {/* Header */}
       <div className="amz-card p-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
         <div>
           <h1 className="text-base font-bold text-amazon-primary flex items-center gap-2">
             <Zap className="w-5 h-5 text-amazon-orange fill-amazon-orange" />
-            Live Scraper Control &amp; Persistent Supabase Logs
+            Bulletin scraper
           </h1>
           <p className="text-xs text-amazon-secondary">
-            Discover, download, and validate CBSL Daily, HARTI Daily, and HARTI Weekly bulletins.
-            Every run is logged to <code className="font-mono">public.scraper_logs</code> in Supabase.
+            Check CBSL and HARTI bulletins by date and review the recorded output of previous runs.
           </p>
         </div>
         <button
@@ -184,7 +184,8 @@ export default function ScraperControlPage() {
           </button>
         </div>
         <div className="bg-[#0F172A] text-emerald-300 font-mono text-[11px] p-3 h-52 overflow-y-auto space-y-1">
-          {consoleLogs.map((line, i) => (
+          {!consoleLogs.length ? <p className="text-gray-300">Run a bulletin check to see its output here.</p> : null}
+              {consoleLogs.map((line, i) => (
             <div
               key={i}
               className={
@@ -204,7 +205,7 @@ export default function ScraperControlPage() {
       {/* Persistent Supabase Logs Table */}
       <div className="amz-card p-4 space-y-3">
         <h2 className="text-sm font-bold text-amazon-primary">
-          Persisted Scraper Run History (`public.scraper_logs` — {history.length} recent runs)
+          Run history · {history.length} recent runs
         </h2>
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left border-collapse">
@@ -227,7 +228,7 @@ export default function ScraperControlPage() {
                   <tr className="border-b border-gray-100 hover:bg-gray-50">
                     <td className="py-2 px-2 font-mono text-gray-500">#{row.id}</td>
                     <td className="py-2 px-2 font-mono text-[11px]">
-                      {new Date(row.started_at).toLocaleString()}
+                      {formatAdminTime(row.started_at)}
                     </td>
                     <td className="py-2 px-2 font-mono font-semibold">{row.source}</td>
                     <td className="py-2 px-2 font-mono">{row.target_date || "latest"}</td>

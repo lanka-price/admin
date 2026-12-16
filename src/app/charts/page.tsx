@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ResponsiveContainer,
   ComposedChart,
@@ -34,6 +34,8 @@ export default function PriceChartsAndCorrectionsPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const chartRequest = useRef<AbortController | null>(null);
+  const [showForecast, setShowForecast] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   // Inline edit state
@@ -51,13 +53,19 @@ export default function PriceChartsAndCorrectionsPage() {
   const [fillPdf, setFillPdf] = useState<string>("");
 
   const loadChartData = async (cId = commodityId, mId = marketId, pType = priceType, winDays = days) => {
+    chartRequest.current?.abort();
+    const controller = new AbortController();
+    chartRequest.current = controller;
     setLoading(true);
     setError(null);
+    setEditingId(null);
+    setFillDate(null);
+    setData(null);
     try {
       const params = new URLSearchParams({ priceType: pType, days: String(winDays) });
       if (cId) params.set("commodityId", cId);
       if (mId) params.set("marketId", mId);
-      const res = await fetch(`/api/charts?${params.toString()}`);
+      const res = await fetch(`/api/charts?${params.toString()}`, { signal: controller.signal });
       const json = await res.json();
       if (!json.success) throw new Error(json.error || "Failed to load chart data");
       setData(json);
@@ -66,14 +74,15 @@ export default function PriceChartsAndCorrectionsPage() {
       if (!cId && json.selected?.commodityId) setCommodityId(String(json.selected.commodityId));
       if (!mId && json.selected?.marketId) setMarketId(String(json.selected.marketId));
     } catch (e: any) {
-      setError(e.message || String(e));
+      if (!controller.signal.aborted) setError(e.message || String(e));
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   };
 
   useEffect(() => {
     loadChartData();
+    return () => chartRequest.current?.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -127,7 +136,7 @@ export default function PriceChartsAndCorrectionsPage() {
           price_low: fillLow === "" ? null : Number(fillLow),
           price_high: fillHigh === "" ? null : Number(fillHigh),
           price_avg: Number(fillAvg),
-          unit: "Rs/kg",
+          unit: data?.selected?.unit || "Rs/kg",
           source_pdf: fillPdf,
         }),
       });
@@ -146,17 +155,18 @@ export default function PriceChartsAndCorrectionsPage() {
   };
 
   const stats = data?.stats;
+  const canShowForecast = priceType === "wholesale" && showForecast;
 
   return (
-    <div className="max-w-[1600px] mx-auto px-4 py-6 space-y-6">
+    <div className="space-y-4">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2">
             <TrendingUp className="w-5 h-5 text-amazon-orange" />
-            Price Charts, Missing Weekday Gaps &amp; PDF Corrections
+            Price analysis
           </h1>
           <p className="text-xs text-gray-500 mt-0.5">
-            Gaps on the line chart indicate missing official weekday observations (never interpolated). Forecasts are shown separately as dashed lines.
+            Review recorded prices, check coverage gaps, and verify corrections against a source bulletin.
           </p>
         </div>
 
@@ -277,28 +287,28 @@ export default function PriceChartsAndCorrectionsPage() {
             <div className="text-[11px] text-gray-500">&ge;40% jump or inverted range</div>
           </div>
           <div className="bg-white border border-gray-200 rounded-lg p-3.5">
-            <div className="text-[11px] text-gray-500">Active Forecasts</div>
-            <div className="text-xl font-bold text-indigo-700 mt-1">{data?.forecasts?.length ?? 0}</div>
+            <div className="text-[11px] text-gray-500">Model Forecasts</div>
+            <div className="text-xl font-bold text-indigo-700 mt-1">{priceType !== "wholesale" || data?.forecastsAvailable === false ? "—" : data?.forecasts?.length ?? 0}</div>
             <div className="text-[11px] text-gray-500">
-              {data?.forecasts?.[0]?.strategy ? `Strategy: ${data.forecasts[0].strategy}` : "No active forecast"}
+              {priceType !== "wholesale" ? "Wholesale only" : data?.forecasts?.[0]?.strategy ? `Strategy: ${data.forecasts[0].strategy}` : data?.forecastsAvailable === false ? "Forecast data unavailable" : "No active forecast"}
             </div>
           </div>
         </div>
       )}
 
       {/* EXPERIMENTAL direction signals */}
-      <div className="bg-white border border-amber-300 rounded-lg p-4">
-        <div className="flex items-center justify-between mb-2">
-          <h2 className="text-sm font-semibold text-gray-800 flex items-center gap-2">
+      {priceType === "wholesale" ? <details className="amz-card p-4">
+        <summary className="flex cursor-pointer items-center justify-between gap-2">
+          <span className="text-sm font-semibold text-amazon-primary flex items-center gap-2">
             Price Direction Signal
             <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 rounded">EXPERIMENTAL</span>
-          </h2>
+          </span>
           <span className="text-[11px] text-gray-500">
             {data?.direction?.[0]?.origin_date ? `Origin ${data.direction[0].origin_date} · model lgbm_direction_v1` : "No direction signal for this series"}
           </span>
-        </div>
-        <p className="text-[11px] text-gray-500 mb-3">
-          Probability of DOWN (&lt; -2%), FLAT (±2%), or UP (&gt; +2%) over the horizon. Validated walk-forward: beats majority-class and persistence baselines, but is not an official price and not a price-level forecast.
+        </summary>
+        <p className="text-[11px] text-gray-500 my-3">
+          Model probabilities for a decline, little change, or a rise over each horizon.
         </p>
         {(data?.direction ?? []).length === 0 ? (
           <div className="text-xs text-gray-500">No direction signals stored for this commodity and market yet.</div>
@@ -320,16 +330,19 @@ export default function PriceChartsAndCorrectionsPage() {
             })}
           </div>
         )}
-      </div>
+      </details> : null}
 
       {/* Main Price Chart */}
       <div className="bg-white border border-gray-200 rounded-lg p-4">
-        <h2 className="text-sm font-semibold text-gray-800 mb-3">
-          Observed Official Prices (Rs/kg) &amp; Active Forecasts
-        </h2>
+        <div className="panel-header mb-3">
+          <div><h2>Observed prices</h2>
+            <p>{[data?.selected?.source, data?.selected?.unit, data?.selected?.startIso && `${data.selected.startIso} to ${data.selected.endIso}`].filter(Boolean).join(" · ") || (loading ? "Loading observations…" : "No recorded prices match these filters.")}</p>
+          </div>
+          {priceType === "wholesale" && data?.forecasts?.length > 0 ? <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={showForecast} onChange={(event) => setShowForecast(event.target.checked)} /> Show model forecasts</label> : null}
+        </div>
         <div className="h-[340px] w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={data?.series ?? []} margin={{ top: 10, right: 20, left: 0, bottom: 5 }}>
+            <ComposedChart data={canShowForecast ? data?.series ?? [] : (data?.series ?? []).filter((point: any) => point.date <= data?.selected?.endIso)} margin={{ top: 10, right: 20, left: 0, bottom: 5 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
               <XAxis dataKey="date" tick={{ fontSize: 10 }} minTickGap={24} />
               <YAxis tick={{ fontSize: 11 }} />
@@ -341,7 +354,7 @@ export default function PriceChartsAndCorrectionsPage() {
               <Line
                 type="monotone"
                 dataKey="price_avg"
-                name="Observed Avg (Official)"
+                name="Recorded average"
                 stroke="#0f766e"
                 strokeWidth={2.5}
                 dot={{ r: 2.5 }}
@@ -370,6 +383,7 @@ export default function PriceChartsAndCorrectionsPage() {
               <Line
                 type="monotone"
                 dataKey="forecast_avg"
+                hide={!canShowForecast}
                 name="ML Forecast Median (q50)"
                 stroke="#6366f1"
                 strokeWidth={2.5}
@@ -380,6 +394,7 @@ export default function PriceChartsAndCorrectionsPage() {
               <Line
                 type="monotone"
                 dataKey="forecast_low"
+                hide={!canShowForecast}
                 name="Forecast Low (q10)"
                 stroke="#a5b4fc"
                 strokeWidth={1.5}
@@ -390,6 +405,7 @@ export default function PriceChartsAndCorrectionsPage() {
               <Line
                 type="monotone"
                 dataKey="forecast_high"
+                hide={!canShowForecast}
                 name="Forecast High (q90)"
                 stroke="#a5b4fc"
                 strokeWidth={1.5}

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { formatAdminDate, safeSourceUrl } from "@/lib/adminFormat";
 import { Newspaper, RefreshCw, ExternalLink, RotateCw, Sprout } from "lucide-react";
 
 interface NewsRow {
@@ -19,14 +20,19 @@ export default function AgriNewsPage() {
   const [articles, setArticles] = useState<NewsRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [scraping, setScraping] = useState(false);
+  const [error, setError] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const loadArticles = useCallback(async () => {
     setLoading(true);
+    setError(false);
     try {
       const res = await fetch("/api/news", { cache: "no-store" });
       const json = await res.json();
-      if (json.success) setArticles(json.articles || []);
+      if (!res.ok || !json.success) throw new Error("News is unavailable");
+      setArticles(json.articles || []);
+    } catch {
+      setError(true);
     } finally {
       setLoading(false);
     }
@@ -43,11 +49,13 @@ export default function AgriNewsPage() {
       const res = await fetch("/api/news", { method: "POST" });
       const json = await res.json();
       if (json.success) {
-        setStatusMsg("Scraped live Sri Lanka agriculture RSS feeds (DOA, Daily FT, EconomyNext, Ada Derana).");
+        setStatusMsg("News scraper finished. The article list has been refreshed.");
         await loadArticles();
       } else {
         setStatusMsg(`Scrape error: ${json.error}`);
       }
+    } catch {
+      setStatusMsg("The scraper request failed. Check the connection and try again.");
     } finally {
       setScraping(false);
     }
@@ -59,11 +67,10 @@ export default function AgriNewsPage() {
         <div>
           <h1 className="text-base font-bold text-amazon-primary flex items-center gap-2">
             <Newspaper className="w-5 h-5 text-amazon-orange" />
-            Sri Lanka Agriculture News Feed (`public.news_articles`)
+            Agricultural news
           </h1>
           <p className="text-xs text-amazon-secondary">
-            Live articles scraped from DOA (<code className="font-mono">doa.gov.lk</code>), Daily FT Agriculture,
-            EconomyNext, and Ada Derana — synced directly to the mobile app&apos;s News screen.
+            Review the articles available in the mobile app’s News feed and follow links to their publishers.
           </p>
         </div>
 
@@ -87,12 +94,14 @@ export default function AgriNewsPage() {
         </div>
       </div>
 
+      {error ? <p className="workspace-notice" role="alert">The news feed could not be loaded. Refresh to retry.</p> : null}
       {statusMsg && (
-        <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-amz p-2.5 text-xs">
+        <div role="status" className="source-note">
           {statusMsg}
         </div>
       )}
 
+      {!loading && !error && !articles.length ? <div className="amz-card workspace-empty">No articles have been loaded.</div> : null}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {articles.map((a) => (
           <div key={a.id} className="amz-card p-4 flex flex-col justify-between gap-2">
@@ -100,7 +109,7 @@ export default function AgriNewsPage() {
               <div className="flex items-center justify-between text-[11px] text-amazon-secondary">
                 <span className="font-semibold text-amazon-navy">{a.source}</span>
                 <span className="font-mono">
-                  {(a.published_at || a.created_at || "").slice(0, 10)}
+                  {formatAdminDate(a.published_at || a.created_at)}
                 </span>
               </div>
               <h2 className="text-sm font-bold text-amazon-primary leading-snug">
@@ -121,9 +130,9 @@ export default function AgriNewsPage() {
                   </span>
                 )}
               </div>
-              {a.source_url && (
+              {safeSourceUrl(a.source_url) && (
                 <a
-                  href={a.source_url}
+                  href={safeSourceUrl(a.source_url) ?? undefined}
                   target="_blank"
                   rel="noreferrer"
                   className="text-blue-700 hover:underline inline-flex items-center gap-1 font-medium"

@@ -17,13 +17,16 @@ import {
 export default function DatabaseExplorer() {
   const [activeTab, setActiveTab] = useState<"prices" | "commodities" | "markets" | "documents">("prices");
   const [searchQuery, setSearchQuery] = useState("");
+  const [submittedSearch, setSubmittedSearch] = useState("");
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [selectedMarketFilter, setSelectedMarketFilter] = useState("all");
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState("all");
 
   // Pagination & Live Data State
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-  const [totalRecordsCount, setTotalRecordsCount] = useState(809598);
+  const [totalRecordsCount, setTotalRecordsCount] = useState<number | null>(null);
   const [pricesList, setPricesList] = useState<any[]>([]);
   const [commoditiesList, setCommoditiesList] = useState<any[]>([]);
   const [marketsList, setMarketsList] = useState<any[]>([]);
@@ -35,53 +38,75 @@ export default function DatabaseExplorer() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
   // Form State for Manual Insert
-  const [newCommodity, setNewCommodity] = useState("Red Carrot");
+  const [newCommodity, setNewCommodity] = useState("");
   const [newCategory, setNewCategory] = useState("Vegetables");
-  const [newMarket, setNewMarket] = useState("Pettah Wholesale");
-  const [newPriceAvg, setNewPriceAvg] = useState("270");
-  const [newPriceLow, setNewPriceLow] = useState("250");
-  const [newPriceHigh, setNewPriceHigh] = useState("290");
+  const [newMarket, setNewMarket] = useState("");
+  const [newPriceAvg, setNewPriceAvg] = useState("");
+  const [newPriceLow, setNewPriceLow] = useState("");
+  const [newPriceHigh, setNewPriceHigh] = useState("");
 
-  const fetchDatabaseData = async () => {
+  const fetchDatabaseData = async (signal?: AbortSignal) => {
     setIsLoading(true);
+    setError(null);
     try {
       if (activeTab === "prices") {
-        const url = `/api/db?action=prices&page=${page}&limit=50&search=${encodeURIComponent(searchQuery)}&market=${encodeURIComponent(selectedMarketFilter)}&category=${encodeURIComponent(selectedCategoryFilter)}`;
-        const res = await fetch(url);
+        const url = `/api/db?action=prices&page=${page}&limit=50&search=${encodeURIComponent(submittedSearch)}&market=${encodeURIComponent(selectedMarketFilter)}&category=${encodeURIComponent(selectedCategoryFilter)}`;
+        const res = await fetch(url, { signal });
         const json = await res.json();
+        if (!res.ok || !json.success) throw new Error(json.error || "Records could not be loaded.");
         if (json.success) {
           setPricesList(json.records);
           setTotalPages(json.totalPages);
           setTotalRecordsCount(json.total);
         }
       } else if (activeTab === "commodities") {
-        const res = await fetch("/api/db?action=commodities");
+        const res = await fetch("/api/db?action=commodities", { signal });
         const json = await res.json();
+        if (!res.ok || !json.success) throw new Error(json.error || "Records could not be loaded.");
         if (json.success) setCommoditiesList(json.data);
       } else if (activeTab === "markets") {
-        const res = await fetch("/api/db?action=markets");
+        const res = await fetch("/api/db?action=markets", { signal });
         const json = await res.json();
+        if (!res.ok || !json.success) throw new Error(json.error || "Records could not be loaded.");
         if (json.success) setMarketsList(json.data);
       } else if (activeTab === "documents") {
-        const res = await fetch("/api/db?action=documents");
+        const res = await fetch("/api/db?action=documents", { signal });
         const json = await res.json();
+        if (!res.ok || !json.success) throw new Error(json.error || "Records could not be loaded.");
         if (json.success) setDocumentsList(json.data);
       }
     } catch (err) {
-      console.error("Error fetching database data:", err);
+      if (!signal?.aborted) setError(err instanceof Error ? err.message : "Records could not be loaded.");
     } finally {
-      setIsLoading(false);
+      if (!signal?.aborted) setIsLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchDatabaseData();
-  }, [activeTab, page, selectedMarketFilter, selectedCategoryFilter]);
+    const search = new URLSearchParams(window.location.search).get("search")?.trim() ?? "";
+    setSearchQuery(search);
+    setSubmittedSearch(search);
+    setReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const controller = new AbortController();
+    void fetchDatabaseData(controller.signal);
+    return () => controller.abort();
+    // Requests are tied to submitted filters and cancelled when the selection changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, activeTab, page, submittedSearch, selectedMarketFilter, selectedCategoryFilter]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const search = searchQuery.trim();
+    if (page === 1 && search === submittedSearch) {
+      void fetchDatabaseData();
+      return;
+    }
     setPage(1);
-    fetchDatabaseData();
+    setSubmittedSearch(search);
   };
 
   const handleAddRecord = async (e: React.FormEvent) => {
@@ -103,19 +128,25 @@ export default function DatabaseExplorer() {
         }),
       });
       const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || "Record could not be added.");
       if (json.success) {
         setIsAddModalOpen(false);
         fetchDatabaseData();
       }
     } catch (err) {
-      console.error("Failed to insert record:", err);
+      setError(err instanceof Error ? err.message : "Record could not be added.");
     }
   };
 
   const exportCSV = () => {
-    const headers = "ID,Date,Commodity,Category,Market,PriceLow,PriceHigh,PriceAvg,Unit,SourcePDF\n";
+    const headers = "ID,Date,Commodity,Category,Market,PriceLow,PriceHigh,PriceAvg,Unit,Source\n";
+    const cell = (value: unknown) => {
+      const text = String(value ?? "");
+      const safe = typeof value === "string" && /^\s*[=+@-]/.test(text) ? "'" + text : text;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const rows = pricesList
-      .map((p) => `${p.id},${p.date},"${p.commodity_name}","${p.category}","${p.market_name}",${p.price_low},${p.price_high},${p.price_avg},${p.unit},"${p.source_pdf || ""}"`)
+      .map((p) => [p.id, p.date, p.commodity_name, p.category, p.market_name, p.price_low, p.price_high, p.price_avg, p.unit, p.source_id].map(cell).join(","))
       .join("\n");
     const blob = new Blob([headers + rows], { type: "text/csv" });
     const url = window.URL.createObjectURL(blob);
@@ -123,19 +154,21 @@ export default function DatabaseExplorer() {
     a.href = url;
     a.download = `LankaPrice_Database_Export_${new Date().toISOString().split("T")[0]}.csv`;
     a.click();
+    setTimeout(() => window.URL.revokeObjectURL(url), 1000);
   };
 
   return (
     <div className="space-y-4">
+      {error ? <p className="workspace-notice" role="alert">{error}</p> : null}
       {/* Top Header & Action Controls */}
       <div className="amz-card p-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
         <div>
           <h1 className="text-base font-bold text-amazon-primary flex items-center gap-2">
             <Database className="w-5 h-5 text-amazon-navy" />
-            LankaPrice PostgreSQL / SQLite Database Explorer
+            Price records and catalog
           </h1>
           <p className="text-xs text-amazon-secondary">
-            Live exploration & administration of <strong className="text-amazon-navy font-mono">{totalRecordsCount.toLocaleString()}</strong> real price observations in <code className="font-mono">data/processed/lanka_price.db</code>.
+            Browse recorded prices, commodity and market catalogs, and source documents.
           </p>
         </div>
 
@@ -155,7 +188,7 @@ export default function DatabaseExplorer() {
       {/* Navigation Tabs Bar */}
       <div className="flex items-center space-x-1 border-b border-amazon-border bg-white px-3 pt-2 rounded-t-amz">
         {[
-          { id: "prices", label: `Prices (${totalRecordsCount.toLocaleString()})` },
+          { id: "prices", label: `Prices (${(totalRecordsCount?.toLocaleString() ?? "—")})` },
           { id: "commodities", label: "Commodities (433)" },
           { id: "markets", label: "Markets (18)" },
           { id: "documents", label: "Source Documents" },
@@ -234,7 +267,7 @@ export default function DatabaseExplorer() {
         {activeTab === "prices" && (
           <div className="flex items-center gap-3 text-xs">
             <span className="text-amazon-secondary">
-              Page <strong>{page}</strong> of <strong>{totalPages.toLocaleString()}</strong> ({totalRecordsCount.toLocaleString()} items)
+              Page <strong>{page}</strong> of <strong>{totalPages.toLocaleString()}</strong> ({(totalRecordsCount?.toLocaleString() ?? "—")} items)
             </span>
             <div className="flex items-center gap-1">
               <button
@@ -263,7 +296,7 @@ export default function DatabaseExplorer() {
         {isLoading ? (
           <div className="p-12 text-center text-xs text-amazon-secondary flex items-center justify-center gap-2">
             <RefreshCw className="w-4 h-4 animate-spin text-amazon-orange" />
-            <span>Querying SQLite database (809,598 rows)...</span>
+            <span>Loading records…</span>
           </div>
         ) : activeTab === "prices" ? (
           <div className="overflow-x-auto">
@@ -415,7 +448,7 @@ export default function DatabaseExplorer() {
           <div className="bg-white rounded-amz border border-amazon-border max-w-lg w-full p-4 space-y-4 shadow-xl">
             <div className="flex items-center justify-between border-b border-amazon-border pb-2">
               <h3 className="text-sm font-bold text-amazon-primary">
-                SQLite Record Inspector (ID: {selectedRecord.id})
+                Price record details (ID: {selectedRecord.id})
               </h3>
               <button onClick={() => setSelectedRecord(null)} className="text-amazon-secondary hover:text-amazon-primary">
                 <X className="w-4 h-4" />
@@ -525,7 +558,7 @@ export default function DatabaseExplorer() {
                 Cancel
               </button>
               <button type="submit" className="btn-cta text-xs">
-                Save Record to SQLite DB
+                Save price record
               </button>
             </div>
           </form>

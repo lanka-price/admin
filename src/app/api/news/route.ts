@@ -30,9 +30,10 @@ export async function GET() {
 export async function POST() {
   try {
     const rootDir = path.resolve(process.cwd(), "..");
-    const scriptPath = path.join(rootDir, "scripts/data/scrape_agri_news.mjs");
-    const { stdout, stderr } = await execFileAsync("node", [scriptPath], {
+    const scriptPath = path.join(rootDir, "backend/data/scrape_agri_news.mjs");
+    const { stdout, stderr } = await execFileAsync(process.execPath, [scriptPath], {
       cwd: rootDir,
+      timeout: 90_000,
       maxBuffer: 5 * 1024 * 1024,
     });
     return NextResponse.json({

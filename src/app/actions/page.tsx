@@ -1,294 +1,70 @@
 "use client";
 
-import React, { useState } from "react";
-import {
-  Settings,
-  Database,
-  RefreshCw,
-  Zap,
-  HardDrive,
-  Shield,
-  Activity,
-  CheckCircle2,
-  AlertTriangle,
-  Play,
-  Terminal,
-  Cpu,
-  Server,
-  Layers,
-  Lock,
-  RotateCcw,
-} from "lucide-react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { ArrowRight, RefreshCw } from "lucide-react";
+import { OperationsTable, recentOperations } from "@/components/Operations";
+import { formatAdminTime, safeSourceUrl } from "@/lib/adminFormat";
+import type { DataQualityReport } from "@/lib/supabaseAdmin";
 
-interface AuditLogEntry {
-  id: string;
-  timestamp: string;
-  action: string;
-  user: string;
-  status: "SUCCESS" | "WARNING" | "INFO";
-  details: string;
-}
+const filters = ["All jobs", "Scraper runs", "Document ingestion"] as const;
 
-export default function SystemActions() {
-  const [isProcessing, setIsProcessing] = useState<string | null>(null);
-  const [actionSuccessMessage, setActionSuccessMessage] = useState<string | null>(null);
+export default function ActivityLog() {
+  const [report, setReport] = useState<DataQualityReport | null>(null);
+  const [filter, setFilter] = useState<(typeof filters)[number]>("All jobs");
+  const [refresh, setRefresh] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([
-    {
-      id: "LOG-9081",
-      timestamp: "2026-08-28 10:15:22",
-      action: "Database Cache Flush",
-      user: "Admin (AP)",
-      status: "SUCCESS",
-      details: "Purged Redis analytics cache and re-indexed market summary tables.",
-    },
-    {
-      id: "LOG-9080",
-      timestamp: "2026-08-28 06:30:15",
-      action: "Scraper Daemon Trigger",
-      user: "Automated Daemon",
-      status: "SUCCESS",
-      details: "Executed HARTI_WEEKLY extraction job for date 2026-08-28.",
-    },
-    {
-      id: "LOG-9079",
-      timestamp: "2026-08-27 19:40:11",
-      action: "ML Prediction Re-Run",
-      user: "System Overseer",
-      status: "SUCCESS",
-      details: "Generated 7-day horizon price baseline models for 18 monitored markets.",
-    },
-    {
-      id: "LOG-9078",
-      timestamp: "2026-08-26 14:02:00",
-      action: "Manual Price Record Ingest",
-      user: "Admin (AP)",
-      status: "INFO",
-      details: "Inserted manual wholesale price line for Red Carrot (Rs. 340/kg).",
-    },
-  ]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError(false);
+    fetch("/api/quality", { signal: controller.signal, cache: "no-store" })
+      .then(async (res) => {
+        const json = await res.json();
+        if (!res.ok || !json.success) throw new Error("Activity unavailable");
+        setReport(json.data);
+      })
+      .catch(() => { if (!controller.signal.aborted) setError(true); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [refresh]);
 
-  const triggerAction = (actionName: string, message: string) => {
-    setIsProcessing(actionName);
-    setActionSuccessMessage(null);
-
-    setTimeout(() => {
-      setIsProcessing(null);
-      setActionSuccessMessage(message);
-      const newLog: AuditLogEntry = {
-        id: `LOG-${Math.floor(Math.random() * 9000 + 1000)}`,
-        timestamp: new Date().toISOString().replace("T", " ").substring(0, 19),
-        action: actionName,
-        user: "Admin (AP)",
-        status: "SUCCESS",
-        details: message,
-      };
-      setAuditLogs((prev) => [newLog, ...prev]);
-
-      setTimeout(() => setActionSuccessMessage(null), 4000);
-    }, 1200);
-  };
+  const rows = recentOperations(report).filter((row) => filter === "All jobs" ||
+    (filter === "Document ingestion" ? row.type === filter : row.type !== "Document ingestion"));
 
   return (
     <div className="space-y-4">
-      {/* Top Banner */}
-      <div className="amz-card p-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
-        <div>
-          <h1 className="text-base font-bold text-amazon-primary flex items-center gap-2">
-            <Settings className="w-5 h-5 text-amazon-navy" />
-            System Administration, Health & Action Utilities
-          </h1>
-          <p className="text-xs text-amazon-secondary">
-            Execute database re-indexing, cache invalidation, ML prediction triggers, and inspect system health.
-          </p>
+      <section className="dashboard-panel amz-card panel-header">
+        <div><h1 className="text-2xl font-bold tracking-tight">Activity log</h1><p>Recent bulletin checks, document ingestion runs, and reported failures.</p></div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn-secondary" disabled={loading} onClick={() => setRefresh((value) => value + 1)}><RefreshCw size={15} /> Refresh</button>
+          <Link className="btn-primary" href="/scraper">Scraper console <ArrowRight size={15} /></Link>
         </div>
-
-        <div className="flex items-center gap-2">
-          <span className="text-xs bg-blue-50 text-amazon-blue border border-blue-200 font-semibold px-2.5 py-1 rounded-amz flex items-center gap-1.5">
-            <Shield className="w-3.5 h-3.5" />
-            Security Level: HIGH (Admin Authenticated)
-          </span>
-        </div>
-      </div>
-
-      {/* Action Notification Alert */}
-      {actionSuccessMessage && (
-        <div className="amz-card p-3 bg-emerald-50 border-emerald-300 flex items-center gap-2 text-xs font-semibold text-emerald-800">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>{actionSuccessMessage}</span>
-        </div>
-      )}
-
-      {/* Admin Action Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Card 1 */}
-        <div className="amz-card p-4 space-y-3 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between border-b border-amazon-border pb-2 mb-2">
-              <span className="font-bold text-xs text-amazon-primary flex items-center gap-1.5">
-                <RefreshCw className="w-4 h-4 text-amazon-orange" />
-                Cache & Index Control
-              </span>
-            </div>
-            <p className="text-xs text-amazon-secondary">
-              Flush Redis query cache and rebuild frontend summary views for immediate market price update.
-            </p>
+      </section>
+      {error ? <p role="alert" className="workspace-notice">The activity log could not be refreshed.{report ? " The previous snapshot is shown." : ""}</p> : null}
+      <section className="dashboard-panel amz-card">
+        <div className="panel-header"><h2>Recent jobs</h2><div className="flex flex-wrap gap-2">
+          {filters.map((item) => <button type="button" key={item} className={item === filter ? "btn-primary" : "btn-secondary"} aria-pressed={item === filter} onClick={() => setFilter(item)}>{item}</button>)}
+        </div></div>
+        {rows.length ? <OperationsTable rows={rows} /> : <p className="workspace-empty">{loading ? "Loading jobs…" : error ? "Job history is unavailable." : "No recent jobs match this filter."}</p>}
+      </section>
+      <section className="dashboard-panel amz-card">
+        <div className="panel-header"><div><h2>Ingestion errors</h2><p>Expand a recorded error to inspect its operation and source.</p></div></div>
+        {report?.recentIngestionErrors.length ? (
+          <div className="mt-3 divide-y divide-amazon-border">
+            {report.recentIngestionErrors.map((item) => {
+              const url = safeSourceUrl(item.document_url);
+              return <details className="py-3" key={item.error_id}>
+                <summary className="cursor-pointer break-words font-semibold">{item.source || "Unknown source"} · {item.error_code || item.stage || "Ingestion error"} <span className="ml-2 font-normal text-amazon-secondary">{formatAdminTime(item.logged_at)}</span></summary>
+                <p className="mt-2 break-words text-amazon-secondary">{item.error_message}</p>
+                {url ? <a className="panel-link mt-2" href={url} target="_blank" rel="noreferrer">Open source <ArrowRight size={14} /></a> : null}
+              </details>;
+            })}
           </div>
-          <button
-            onClick={() => triggerAction("Flush Cache", "System analytics cache successfully cleared and re-indexed.")}
-            disabled={isProcessing === "Flush Cache"}
-            className="btn-primary w-full text-xs"
-          >
-            {isProcessing === "Flush Cache" ? "Processing..." : "Purge & Flush Cache"}
-          </button>
-        </div>
-
-        {/* Card 2 */}
-        <div className="amz-card p-4 space-y-3 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between border-b border-amazon-border pb-2 mb-2">
-              <span className="font-bold text-xs text-amazon-primary flex items-center gap-1.5">
-                <Zap className="w-4 h-4 text-amazon-blue" />
-                Commodity Alias Matcher
-              </span>
-            </div>
-            <p className="text-xs text-amazon-secondary">
-              Run fuzzy matching algorithm to link unmapped scrape raw names to canonical Commodity IDs.
-            </p>
-          </div>
-          <button
-            onClick={() => triggerAction("Re-index Aliases", "Commodity alias matcher linked 14 raw unmapped items.")}
-            disabled={isProcessing === "Re-index Aliases"}
-            className="btn-secondary w-full text-xs"
-          >
-            {isProcessing === "Re-index Aliases" ? "Processing..." : "Re-Index Commodity Aliases"}
-          </button>
-        </div>
-
-        {/* Card 3 */}
-        <div className="amz-card p-4 space-y-3 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between border-b border-amazon-border pb-2 mb-2">
-              <span className="font-bold text-xs text-amazon-primary flex items-center gap-1.5">
-                <Activity className="w-4 h-4 text-purple-600" />
-                ML Prediction Engine
-              </span>
-            </div>
-            <p className="text-xs text-amazon-secondary">
-              Execute 7-day horizon forecasting models (ARIMA & XGBoost baselines) across all 18 markets.
-            </p>
-          </div>
-          <button
-            onClick={() => triggerAction("Run ML Forecasting", "ML Prediction pipeline generated 126 forward forecast rows.")}
-            disabled={isProcessing === "Run ML Forecasting"}
-            className="btn-cta w-full text-xs"
-          >
-            {isProcessing === "Run ML Forecasting" ? "Executing ML Models..." : "Trigger ML Forecasting Pipeline"}
-          </button>
-        </div>
-
-        {/* Card 4 */}
-        <div className="amz-card p-4 space-y-3 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between border-b border-amazon-border pb-2 mb-2">
-              <span className="font-bold text-xs text-amazon-primary flex items-center gap-1.5">
-                <Database className="w-4 h-4 text-emerald-600" />
-                Database Seed & Backup
-              </span>
-            </div>
-            <p className="text-xs text-amazon-secondary">
-              Create PostgreSQL database snapshot or re-seed default market & commodity registry fixtures.
-            </p>
-          </div>
-          <button
-            onClick={() => triggerAction("Create DB Backup", "PostgreSQL database snapshot exported: lankaprice_backup_20260828.sql")}
-            disabled={isProcessing === "Create DB Backup"}
-            className="btn-secondary w-full text-xs"
-          >
-            {isProcessing === "Create DB Backup" ? "Exporting..." : "Export SQL DB Backup"}
-          </button>
-        </div>
-      </div>
-
-      {/* Infrastructure Diagnostics & System Metrics */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Diagnostics (1 col) */}
-        <div className="amz-card p-4 space-y-3">
-          <div className="border-b border-amazon-border pb-2">
-            <h2 className="text-sm font-bold text-amazon-primary flex items-center gap-1.5">
-              <Server className="w-4 h-4 text-amazon-navy" />
-              Infrastructure Diagnostics
-            </h2>
-            <p className="text-xs text-amazon-secondary">
-              Real-time monitoring of underlying database pool and background workers.
-            </p>
-          </div>
-
-          <div className="space-y-2.5 text-xs">
-            <div className="flex justify-between items-center p-2 bg-[#F7F8F8] rounded border border-amazon-border-light">
-              <span className="text-amazon-secondary">PostgreSQL Connection Pool</span>
-              <span className="font-bold text-emerald-700">12 / 50 Active (18ms)</span>
-            </div>
-
-            <div className="flex justify-between items-center p-2 bg-[#F7F8F8] rounded border border-amazon-border-light">
-              <span className="text-amazon-secondary">Supabase Realtime Pub/Sub</span>
-              <span className="font-bold text-amazon-blue">84 Mobile App Clients</span>
-            </div>
-
-            <div className="flex justify-between items-center p-2 bg-[#F7F8F8] rounded border border-amazon-border-light">
-              <span className="text-amazon-secondary">Python Scraper Worker Pool</span>
-              <span className="font-bold text-emerald-700">4 / 4 Daemon Threads Online</span>
-            </div>
-
-            <div className="flex justify-between items-center p-2 bg-[#F7F8F8] rounded border border-amazon-border-light">
-              <span className="text-amazon-secondary">PDF Raw Storage (data/raw)</span>
-              <span className="font-bold text-amazon-primary font-mono">1.42 GB / 50 GB</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Audit Log Timeline (2 cols) */}
-        <div className="lg:col-span-2 amz-card p-4 space-y-3">
-          <div className="flex items-center justify-between border-b border-amazon-border pb-2">
-            <h2 className="text-sm font-bold text-amazon-primary flex items-center gap-1.5">
-              <Terminal className="w-4 h-4 text-amazon-orange" />
-              Administrative Audit Log Timeline
-            </h2>
-            <span className="text-xs text-amazon-secondary font-mono">Immutable Log</span>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="amz-table">
-              <thead>
-                <tr>
-                  <th>Log ID</th>
-                  <th>Timestamp</th>
-                  <th>Action Triggered</th>
-                  <th>Initiator</th>
-                  <th>Status</th>
-                  <th>Execution Details</th>
-                </tr>
-              </thead>
-              <tbody>
-                {auditLogs.map((log) => (
-                  <tr key={log.id}>
-                    <td className="font-mono text-xs font-bold text-amazon-primary">{log.id}</td>
-                    <td className="font-mono text-xs text-amazon-secondary whitespace-nowrap">{log.timestamp}</td>
-                    <td className="font-semibold text-amazon-primary">{log.action}</td>
-                    <td className="text-amazon-blue font-medium">{log.user}</td>
-                    <td>
-                      <span className="bg-emerald-50 text-emerald-800 border border-emerald-300 text-[10px] font-bold px-2 py-0.5 rounded">
-                        {log.status}
-                      </span>
-                    </td>
-                    <td className="text-xs text-amazon-secondary">{log.details}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+        ) : <p className="workspace-empty">{loading ? "Loading errors…" : error ? "Error history is unavailable." : "No recent ingestion errors returned."}</p>}
+      </section>
     </div>
   );
 }

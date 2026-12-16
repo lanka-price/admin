@@ -48,8 +48,8 @@ export async function GET(request: Request) {
         .range(offset, offset + limit - 1);
 
       if (search) {
-        const escaped = search.replace(/[%_,]/g, "");
-        query = query.or(`commodity_name.ilike.%${escaped}%,market_name.ilike.%${escaped}%,source_id.ilike.%${escaped}%`);
+        const escaped = search.slice(0, 100).replace(/[^\p{L}\p{M}\p{N} .&'-]/gu, "").trim();
+        if (escaped) query = query.or(`commodity_name.ilike.%${escaped}%,market_name.ilike.%${escaped}%,source_id.ilike.%${escaped}%`);
       }
       if (market && market !== "all") {
         query = query.ilike("market_name", `%${market}%`);

@@ -40,6 +40,8 @@ export async function GET(request: Request) {
         .limit(100),
     ]);
 
+    if (commoditiesRes.error || marketsRes.error) throw new Error("The commodity or market catalog could not be loaded.");
+
     const commodities = (commoditiesRes.data ?? []).filter(
       (c) => typeof c.canonical_name === "string" && /^[A-Za-z]/.test(c.canonical_name) && !/[()']{2,}/.test(c.canonical_name)
     );
@@ -69,15 +71,36 @@ export async function GET(request: Request) {
     }
 
     // Find the latest observed date in DB (so date window aligns with real data)
-    const { data: latestRow } = await supabase
-      .from("v_clean_prices")
-      .select("date")
+    const { data: latestRow, error: latestError } = await supabase
+      .from("price")
+      .select("date, source_id, unit")
+      .eq("commodity_id", commodityId)
+      .eq("market_id", marketId)
+      .eq("price_type", priceType)
       .order("date", { ascending: false })
+      .order("source_id", { ascending: false })
+      .order("id", { ascending: false })
       .limit(1);
+    if (latestError) throw new Error(latestError.message);
 
-    const endIso = latestRow?.[0]?.date ?? new Date().toISOString().slice(0, 10);
+    const anchor = latestRow?.[0];
+    if (!anchor) {
+      return NextResponse.json({
+        success: true,
+        selected: { commodityId, marketId, priceType, days },
+        commodities,
+        markets,
+        series: [],
+        missingDates: [],
+        anomalies: [],
+        recentRows: [],
+        forecasts: [],
+        direction: [],
+      });
+    }
+    const endIso = anchor.date;
     const startDate = new Date(`${endIso}T00:00:00Z`);
-    startDate.setUTCDate(startDate.getUTCDate() - days);
+    startDate.setUTCDate(startDate.getUTCDate() - days + 1);
     const startIso = startDate.toISOString().slice(0, 10);
 
     const [pricesRes, forecastsRes] = await Promise.all([
@@ -90,6 +113,7 @@ export async function GET(request: Request) {
         .gte("date", startIso)
         .lte("date", endIso)
         .order("date", { ascending: true })
+        .order("id", { ascending: false })
         .limit(1000),
       supabase
         .from("forecast_predictions")
@@ -117,21 +141,24 @@ export async function GET(request: Request) {
     const direction = (dirAll ?? []).filter((d) => d.origin_date === latestOrigin);
 
     const rawRows = pricesRes.data ?? [];
-    // Group by date (keep primary row + average if multiple sources on same day)
+    // Plot the same reporting source and unit as the latest observation.
+    const normalizeUnit = (unit: string | null) => unit?.toLowerCase().replace(/[.\s]/g, "") ?? null;
     const byDate = new Map<string, typeof rawRows>();
     for (const r of rawRows) {
+      if (r.source_id !== anchor?.source_id || normalizeUnit(r.unit) !== normalizeUnit(anchor?.unit ?? null)) continue;
       const list = byDate.get(r.date) ?? [];
       list.push(r);
       byDate.set(r.date, list);
     }
 
     const weekdays = listWeekdays(startIso, endIso);
+    const dates = [...new Set([...weekdays, ...byDate.keys()])].sort();
     const series: any[] = [];
     const missingDates: string[] = [];
     const anomalies: any[] = [];
 
     let prevAvg: number | null = null;
-    for (const d of weekdays) {
+    for (const d of dates) {
       const dayRows = byDate.get(d);
       if (!dayRows || dayRows.length === 0) {
         missingDates.push(d);
@@ -147,16 +174,13 @@ export async function GET(request: Request) {
         continue;
       }
 
-      const avg = Number(
-        (dayRows.reduce((s, r) => s + Number(r.price_avg || 0), 0) / dayRows.length).toFixed(2)
-      );
-      const lows = dayRows.map((r) => r.price_low).filter((v): v is number => v !== null && v !== undefined);
-      const highs = dayRows.map((r) => r.price_high).filter((v): v is number => v !== null && v !== undefined);
-      const low = lows.length ? Math.min(...lows) : null;
-      const high = highs.length ? Math.max(...highs) : null;
+      const primary = dayRows[0];
+      const avg = primary.price_avg == null ? null : Number(primary.price_avg);
+      const low = primary.price_low == null ? null : Number(primary.price_low);
+      const high = primary.price_high == null ? null : Number(primary.price_high);
 
       let anomalyReason: string | null = null;
-      if (avg <= 0) {
+      if (avg == null || !Number.isFinite(avg) || avg <= 0) {
         anomalyReason = "NON_POSITIVE_PRICE";
       } else if (low !== null && high !== null && low > high) {
         anomalyReason = "INVERTED_LOW_HIGH";
@@ -173,7 +197,7 @@ export async function GET(request: Request) {
         }
       }
 
-      prevAvg = avg;
+      if (avg != null && Number.isFinite(avg) && avg > 0) prevAvg = avg;
       series.push({
         date: d,
         price_avg: avg,
@@ -215,7 +239,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       success: true,
-      selected: { commodityId, marketId, priceType, days, startIso, endIso },
+      selected: { commodityId, marketId, priceType, days, startIso, endIso, source: anchor?.source_id, unit: anchor?.unit },
       commodities,
       markets,
       stats: {
@@ -232,6 +256,7 @@ export async function GET(request: Request) {
       anomalies: anomalies.reverse(),
       recentRows: [...rawRows].reverse().slice(0, 30),
       forecasts,
+      forecastsAvailable: !forecastsRes.error,
       direction,
     });
   } catch (err: any) {
