@@ -1,8 +1,8 @@
 import { formatAdminTime, formatCount, statusLabel, statusTone } from "@/lib/adminFormat";
 import type { DataQualityReport } from "@/lib/supabaseAdmin";
 
-export function Status({ label, tone }: { label: string; tone?: string }) {
-  return <span className={`overview-status ${tone ?? statusTone(label)}`}><i aria-hidden="true" />{label}</span>;
+export function Status({ label, tone, pulse }: { label: string; tone?: string; pulse?: boolean }) {
+  return <span className={`overview-status ${tone ?? statusTone(label)}`}><i aria-hidden="true" className={pulse ? "status-dot-pulse" : undefined} />{label}</span>;
 }
 
 export function recentOperations(report: DataQualityReport | null) {

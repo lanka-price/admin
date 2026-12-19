@@ -111,6 +111,49 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .activity-table table { min-width: 535px; }
 .chart-tooltip { min-width: 120px; border: 1px solid var(--line); background: var(--paper); border-radius: 9px; padding: 8px 11px; font-size: 12px; box-shadow: 0 8px 20px #153d2812; }
 .chart-tooltip strong, .chart-tooltip span { display: block; }
+.chart-tooltip span { display: flex; align-items: center; gap: 6px; }
+.chart-tooltip span i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+
+/* Skeletons */
+.skeleton { position: relative; overflow: hidden; display: block; background: #ecefe4; border-radius: 6px; }
+.skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, #f6f8f0cc, transparent); animation: skeleton-shimmer 1.4s infinite; }
+@keyframes skeleton-shimmer { 100% { transform: translateX(100%); } }
+.metric-skeleton { width: 110px; height: 30px; margin: 10px 0 8px; }
+.skeleton-line { width: 70%; height: 11px; }
+.chart-skeleton { height: 100%; display: flex; align-items: flex-end; gap: 12px; padding: 12px 8px 26px; }
+.chart-skeleton-bar { flex: 1; border-radius: 6px 6px 0 0; }
+.table-skeleton { display: grid; gap: 10px; width: 100%; padding: 8px 0; }
+.table-skeleton .skeleton-line { width: 100%; height: 13px; }
+
+/* Micro-interactions */
+.metric-card-hover { transition: box-shadow .2s ease, transform .2s ease, border-color .2s ease; }
+.metric-card-hover:hover { transform: translateY(-2px); box-shadow: 0 10px 24px #203b2416; border-color: #cfd9c6; }
+.btn-lift { transition: transform .15s ease, background .15s ease, border-color .15s ease; }
+.btn-lift:hover { transform: translateY(-1px); }
+.panel-link .btn-arrow { transition: transform .15s ease; }
+.panel-link:hover .btn-arrow { transform: translateX(2px); }
+.metric-unit { font-size: 15px; font-weight: 620; color: var(--muted); margin-left: 7px; letter-spacing: 0; }
+.status-dot-pulse { animation: status-pulse 2.2s ease-in-out infinite; }
+@keyframes status-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+/* Source freshness lag bars */
+.source-row-copy { min-width: 0; }
+.lag-track { margin-top: 6px; width: 100%; max-width: 190px; height: 4px; border-radius: 100px; background: #eaeee1; overflow: hidden; }
+.lag-fill { display: block; height: 100%; border-radius: 100px; transition: width .6s cubic-bezier(.22,.61,.36,1); }
+.lag-good { background: #4d8a63; }
+.lag-warn { background: #c99a4b; }
+
+/* Data quality */
+.quality-summary { display: flex; align-items: center; gap: 7px; margin: 12px 0 10px; padding: 9px 12px; border-radius: 9px; font-size: 12px; font-weight: 640; }
+.quality-summary.quality-clean { background: #e9f3e7; color: #246342; }
+.quality-summary.quality-flagged { background: #f9efe2; color: #7c5320; }
+.quality-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.quality-card { border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; display: flex; flex-direction: column; gap: 2px; transition: border-color .2s ease, background .2s ease; }
+.quality-card strong { font-size: 21px; font-weight: 730; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.quality-card span { font-size: 11px; color: var(--muted); }
+.quality-card.quality-clean strong { color: var(--green); }
+.quality-card.quality-flagged { background: #fbf4ea; border-color: #e8d4b4; }
+.quality-card.quality-flagged strong { color: #946222; }
 
 .amz-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 2px 4px #203b2410; }
 .btn-primary, .btn-cta, .btn-secondary, .btn-quiet {
@@ -137,6 +180,7 @@ button:disabled { cursor: not-allowed; opacity: .6; }
   .workspace-shell { grid-template-columns: 184px minmax(0, 1fr); }
   .workspace-sidebar { padding-left: 11px; padding-right: 11px; }
   .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quality-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 780px) {
   .workspace-shell { display: block; }
