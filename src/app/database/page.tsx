@@ -41,6 +41,8 @@ export default function DatabaseExplorer() {
   const [marketsList, setMarketsList] = useState<any[]>([]);
   const [documentsList, setDocumentsList] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [qualitySummary, setQualitySummary] = useState<{ review: number; flags: Record<string, number> }>({ review: 0, flags: {} });
+  const [catalogCounts, setCatalogCounts] = useState({ commodities: 0, markets: 0 });
 
   // Inspector & Modal State
   const [selectedRecord, setSelectedRecord] = useState<any | null>(null);
@@ -66,6 +68,8 @@ export default function DatabaseExplorer() {
         setPricesList(json.records);
         setTotalPages(json.totalPages);
         setTotalRecordsCount(json.total);
+        setQualitySummary(json.qualitySummary ?? { review: 0, flags: {} });
+        setCatalogCounts(json.catalogCounts ?? { commodities: 0, markets: 0 });
       } else if (activeTab === "commodities") {
         const res = await fetch("/api/db?action=commodities", { signal });
         const json = await res.json();
@@ -164,8 +168,9 @@ export default function DatabaseExplorer() {
 
   const tabCount = (id: TabId) => {
     if (id === "prices") return totalRecordsCount?.toLocaleString();
-    if (id === "commodities") return commoditiesList.length ? commoditiesList.length.toLocaleString() : "433";
-    if (id === "markets") return marketsList.length ? marketsList.length.toLocaleString() : "18";
+    if (id === "commodities") return (catalogCounts.commodities || commoditiesList.length || 0).toLocaleString();
+    if (id === "markets") return (catalogCounts.markets || marketsList.length || 0).toLocaleString();
+    if (id === "documents") return documentsList.length ? documentsList.length.toLocaleString() : undefined;
     return undefined;
   };
 
@@ -177,6 +182,29 @@ export default function DatabaseExplorer() {
       </PageHeader>
 
       {error ? <p className="workspace-notice" role="alert">{error}</p> : null}
+
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Records overview">
+        <article className="metric-card amz-card metric-card-hover" style={{ minHeight: 0 }}>
+          <p className="metric-label">Price records</p>
+          <p className="metric-value">{totalRecordsCount == null ? "—" : totalRecordsCount.toLocaleString()}</p>
+          <p className="metric-note">All archive rows, including records needing review</p>
+        </article>
+        <article className="metric-card amz-card metric-card-hover" style={{ minHeight: 0 }}>
+          <p className="metric-label">Needs review</p>
+          <p className={`metric-value ${qualitySummary.review > 0 ? "text-[#946222]" : "text-[#246342]"}`}>{isLoading ? "…" : qualitySummary.review}</p>
+          <p className="metric-note">On the current page · blanks are labelled below</p>
+        </article>
+        <article className="metric-card amz-card metric-card-hover" style={{ minHeight: 0 }}>
+          <p className="metric-label">Commodity catalog</p>
+          <p className="metric-value">{catalogCounts.commodities ? catalogCounts.commodities.toLocaleString() : "—"}</p>
+          <p className="metric-note">Named commodities available for filtering</p>
+        </article>
+        <article className="metric-card amz-card metric-card-hover" style={{ minHeight: 0 }}>
+          <p className="metric-label">Market catalog</p>
+          <p className="metric-value">{catalogCounts.markets ? catalogCounts.markets.toLocaleString() : "—"}</p>
+          <p className="metric-note">Market centres available for filtering</p>
+        </article>
+      </section>
 
       <div className="amz-card overflow-hidden !border-0">
         <div className="tab-nav" role="tablist" aria-label="Record catalogs">
@@ -269,7 +297,7 @@ export default function DatabaseExplorer() {
               <thead>
                 <tr>
                   <th>ID</th><th>Date</th><th>Commodity</th><th>Category</th><th>Market centre</th><th>Source</th><th>Type</th>
-                  <th className="text-right">Low</th><th className="text-right">High</th><th className="text-right">Avg (Rs/kg)</th><th className="text-right">Action</th>
+                  <th className="text-right">Low</th><th className="text-right">High</th><th className="text-right">Avg (Rs/kg)</th><th>Source file</th><th>Quality</th><th className="text-right">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -282,22 +310,24 @@ export default function DatabaseExplorer() {
                     <td className="font-medium">{row.market_name}</td>
                     <td><span className="badge badge-neutral">{row.source_id}</span></td>
                     <td><span className="badge badge-info uppercase">{row.price_type}</span></td>
-                    <td className="text-right text-[var(--muted)]">{row.price_low !== null ? row.price_low : "—"}</td>
-                    <td className="text-right text-[var(--muted)]">{row.price_high !== null ? row.price_high : "—"}</td>
-                    <td className="amz-price text-right">{row.price_avg.toFixed(2)}</td>
+                    <td className="text-right text-[var(--muted)]">{row.price_low !== null ? row.price_low : <span className="missing-value">Not recorded</span>}</td>
+                    <td className="text-right text-[var(--muted)]">{row.price_high !== null ? row.price_high : <span className="missing-value">Not recorded</span>}</td>
+                    <td className="amz-price text-right">{row.price_avg == null || !Number.isFinite(Number(row.price_avg)) ? <span className="missing-value">Not recorded</span> : Number(row.price_avg).toFixed(2)}</td>
+                    <td className="source-file-cell" title={row.source_pdf || "No source file recorded"}>{row.source_pdf || <span className="missing-value">Not linked</span>}</td>
+                    <td>{row.quality_status === "READY" ? <span className="badge badge-good">Ready</span> : <span className="badge badge-warn" title={row.quality_flags?.join(", ")}>Review · {row.quality_flags?.length ?? 0}</span>}</td>
                     <td className="text-right">
                       <button onClick={() => setSelectedRecord(row)} className="amz-link font-semibold">Inspect</button>
                     </td>
                   </tr>
                 ))}
-                {!pricesList.length ? <tr><td colSpan={11} className="workspace-empty">No records match these filters.</td></tr> : null}
+                {!pricesList.length ? <tr><td colSpan={13} className="workspace-empty">No records match these filters. Try clearing a filter or searching another source.</td></tr> : null}
               </tbody>
             </table>
           </div>
         ) : activeTab === "commodities" ? (
           <div className="overflow-x-auto">
             <table className="amz-table">
-              <thead><tr><th>ID</th><th>Commodity name</th><th>Category</th><th>Default unit</th><th className="text-right">Price records</th></tr></thead>
+              <thead><tr><th>ID</th><th>Commodity name</th><th>Category</th><th>Default unit</th><th>Catalog status</th></tr></thead>
               <tbody>
                 {commoditiesList.map((c) => (
                   <tr key={c.id}>
@@ -305,7 +335,7 @@ export default function DatabaseExplorer() {
                     <td className="font-semibold">{c.name}</td>
                     <td>{c.category}</td>
                     <td className="text-[var(--muted)]">{c.unit || "Rs/kg"}</td>
-                    <td className="font-semibold text-right">{c.total_prices?.toLocaleString() ?? "—"}</td>
+                    <td><span className="badge badge-good"><CheckCircle2 size={11} /> Available for filtering</span></td>
                   </tr>
                 ))}
               </tbody>
@@ -314,7 +344,7 @@ export default function DatabaseExplorer() {
         ) : activeTab === "markets" ? (
           <div className="overflow-x-auto">
             <table className="amz-table">
-              <thead><tr><th>ID</th><th>Market name</th><th>District</th><th>Province</th><th className="text-right">Observations</th></tr></thead>
+              <thead><tr><th>ID</th><th>Market name</th><th>District</th><th>Province</th><th>Catalog status</th></tr></thead>
               <tbody>
                 {marketsList.map((m) => (
                   <tr key={m.id}>
@@ -322,7 +352,7 @@ export default function DatabaseExplorer() {
                     <td className="font-semibold">{m.name}</td>
                     <td>{m.district || "—"}</td>
                     <td>{m.province || "—"}</td>
-                    <td className="font-semibold text-right">{m.total_prices?.toLocaleString() ?? "—"}</td>
+                    <td><span className="badge badge-good"><CheckCircle2 size={11} /> Available for filtering</span></td>
                   </tr>
                 ))}
               </tbody>
@@ -339,8 +369,8 @@ export default function DatabaseExplorer() {
                     <td className="font-semibold">{d.source_id}</td>
                     <td className="font-mono">{d.document_date}</td>
                     <td className="font-mono text-[var(--muted)] truncate max-w-[250px]">{d.source_url}</td>
-                    <td><span className={`badge ${d.download_status === "downloaded" ? "badge-good" : "badge-neutral"}`}>{d.download_status}</span></td>
-                    <td><span className={`badge ${d.parse_status === "parsed" ? "badge-good" : "badge-info"}`}>{d.parse_status}</span></td>
+                    <td><span className={`badge ${d.download_status === "downloaded" || d.fetch_status === "downloaded" ? "badge-good" : "badge-neutral"}`}>{d.download_status || d.fetch_status || "Not recorded"}</span></td>
+                    <td><span className={`badge ${d.parse_status === "parsed" ? "badge-good" : "badge-info"}`}>{d.parse_status || "Not recorded"}</span></td>
                   </tr>
                 ))}
               </tbody>
@@ -362,15 +392,17 @@ export default function DatabaseExplorer() {
             </div>
             <div className="modal-body">
               <dl className="detail-grid">
-                <div><dt>Average price</dt><dd className="amz-price">Rs {selectedRecord.price_avg} {selectedRecord.unit}</dd></div>
-                <div><dt>Range</dt><dd>{selectedRecord.price_low ?? "—"} – {selectedRecord.price_high ?? "—"}</dd></div>
+                <div><dt>Data quality</dt><dd>{selectedRecord.quality_status === "READY" ? <span className="badge badge-good">Ready</span> : <span className="badge badge-warn">Needs review</span>}</dd></div>
+                <div><dt>Review notes</dt><dd>{selectedRecord.quality_flags?.length ? selectedRecord.quality_flags.join(" · ") : "No issues detected"}</dd></div>
+                <div><dt>Average price</dt><dd className="amz-price">{selectedRecord.price_avg == null ? "Not recorded" : `Rs ${selectedRecord.price_avg} ${selectedRecord.unit || ""}`}</dd></div>
+                <div><dt>Range</dt><dd>{selectedRecord.price_low ?? "Not recorded"} – {selectedRecord.price_high ?? "Not recorded"}</dd></div>
                 <div><dt>Commodity</dt><dd>{selectedRecord.commodity_name}</dd></div>
                 <div><dt>Category</dt><dd>{selectedRecord.category}</dd></div>
                 <div><dt>Market centre</dt><dd>{selectedRecord.market_name}</dd></div>
                 <div><dt>District</dt><dd>{selectedRecord.district || "—"}</dd></div>
                 <div><dt>Source</dt><dd>{selectedRecord.source_id}</dd></div>
                 <div><dt>Price type</dt><dd className="capitalize">{selectedRecord.price_type}</dd></div>
-                <div className="detail-wide"><dt>Source file</dt><dd className="font-mono text-xs">{selectedRecord.source_pdf || "—"}</dd></div>
+                <div className="detail-wide"><dt>Source file</dt><dd className="font-mono text-xs">{selectedRecord.source_pdf || "Not linked"}</dd></div>
               </dl>
             </div>
             <div className="modal-footer">

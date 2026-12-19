@@ -252,7 +252,11 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .amz-table td { color: var(--ink); padding: 10px; border-bottom: 1px solid #eceedf; }
 .amz-table tr:last-child td { border-bottom: 0; }
 .amz-table tbody tr:hover { background: #f6f8f0; }
+.amz-table td, .amz-table th { vertical-align: middle; }
 .amz-price { color: var(--green); font-weight: 720; }
+.missing-value { color: #8a7252; font-size: 10.5px; font-style: italic; white-space: nowrap; }
+.source-file-cell { max-width: 185px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 10.5px; }
+
 .amz-link { color: var(--green); }
 .amz-link:hover { text-decoration: underline; }
 
