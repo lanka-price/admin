@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, RefreshCw } from "lucide-react";
+import { ArrowRight, RefreshCw, Activity } from "lucide-react";
+import PageHeader from "@/components/layout/PageHeader";
 import { OperationsTable, recentOperations } from "@/components/Operations";
 import { formatAdminTime, safeSourceUrl } from "@/lib/adminFormat";
 import type { DataQualityReport } from "@/lib/supabaseAdmin";
@@ -36,16 +37,13 @@ export default function ActivityLog() {
 
   return (
     <div className="space-y-4">
-      <section className="dashboard-panel amz-card panel-header">
-        <div><h1 className="text-2xl font-bold tracking-tight">Activity log</h1><p>Recent bulletin checks, document ingestion runs, and reported failures.</p></div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn-secondary" disabled={loading} onClick={() => setRefresh((value) => value + 1)}><RefreshCw size={15} /> Refresh</button>
-          <Link className="btn-primary" href="/scraper">Scraper console <ArrowRight size={15} /></Link>
-        </div>
-      </section>
+      <PageHeader icon={Activity} title="Activity log" subtitle="Recent bulletin checks, document ingestion runs, and reported failures.">
+        <button type="button" className="btn-secondary" disabled={loading} onClick={() => setRefresh((value) => value + 1)}><RefreshCw size={15} className={loading ? "animate-spin" : undefined} /> Refresh</button>
+        <Link className="btn-primary" href="/scraper">Scraper console <ArrowRight size={15} /></Link>
+      </PageHeader>
       {error ? <p role="alert" className="workspace-notice">The activity log could not be refreshed.{report ? " The previous snapshot is shown." : ""}</p> : null}
       <section className="dashboard-panel amz-card">
-        <div className="panel-header"><h2>Recent jobs</h2><div className="flex flex-wrap gap-2">
+        <div className="panel-header"><div><h2>Recent jobs</h2><p>Filter by job family</p></div><div className="flex flex-wrap gap-2">
           {filters.map((item) => <button type="button" key={item} className={item === filter ? "btn-primary" : "btn-secondary"} aria-pressed={item === filter} onClick={() => setFilter(item)}>{item}</button>)}
         </div></div>
         {rows.length ? <OperationsTable rows={rows} /> : <p className="workspace-empty">{loading ? "Loading jobs…" : error ? "Job history is unavailable." : "No recent jobs match this filter."}</p>}

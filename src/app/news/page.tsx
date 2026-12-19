@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { formatAdminDate, safeSourceUrl } from "@/lib/adminFormat";
-import { Newspaper, RefreshCw, ExternalLink, RotateCw, Sprout } from "lucide-react";
+import { Newspaper, RefreshCw, ExternalLink, RotateCw, Sprout, AlertTriangle } from "lucide-react";
+import PageHeader from "@/components/layout/PageHeader";
 
 interface NewsRow {
   id: number;
@@ -63,87 +64,64 @@ export default function AgriNewsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="amz-card p-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
-        <div>
-          <h1 className="text-base font-bold text-amazon-primary flex items-center gap-2">
-            <Newspaper className="w-5 h-5 text-amazon-orange" />
-            Agricultural news
-          </h1>
-          <p className="text-xs text-amazon-secondary">
-            Review the articles available in the mobile app’s News feed and follow links to their publishers.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={loadArticles}
-            disabled={loading}
-            className="px-3 py-1.5 text-xs bg-white border border-amazon-border rounded-amz hover:bg-gray-50 flex items-center gap-1.5"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-            Refresh
-          </button>
-          <button
-            onClick={triggerScrape}
-            disabled={scraping}
-            className="btn-cta text-xs py-1.5 px-3 flex items-center gap-1.5 disabled:opacity-50"
-          >
-            <RotateCw className={`w-3.5 h-3.5 ${scraping ? "animate-spin" : ""}`} />
-            {scraping ? "Scraping Feeds..." : "Scrape Latest Agri News"}
-          </button>
-        </div>
-      </div>
+      <PageHeader icon={Newspaper} title="Agricultural news" subtitle="Review the articles available in the mobile app's News feed and follow links to their publishers.">
+        <button onClick={loadArticles} disabled={loading} className="btn-secondary">
+          <RefreshCw size={15} className={loading ? "animate-spin" : undefined} /> Refresh
+        </button>
+        <button onClick={triggerScrape} disabled={scraping} className="btn-cta">
+          <RotateCw size={15} className={scraping ? "animate-spin" : undefined} />
+          {scraping ? "Scraping feeds…" : "Scrape latest news"}
+        </button>
+      </PageHeader>
 
       {error ? <p className="workspace-notice" role="alert">The news feed could not be loaded. Refresh to retry.</p> : null}
-      {statusMsg && (
-        <div role="status" className="source-note">
-          {statusMsg}
+      {statusMsg && <div className="toast toast-good" role="status">{statusMsg}</div>}
+
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {[0, 1, 2, 3].map((index) => (
+            <article key={index} className="amz-card p-4 space-y-2.5">
+              <span className="skeleton skeleton-line" style={{ width: "40%" }} aria-hidden="true" />
+              <span className="skeleton skeleton-line" style={{ width: "90%", height: 14 }} aria-hidden="true" />
+              <span className="skeleton skeleton-line" aria-hidden="true" />
+              <span className="skeleton skeleton-line" style={{ width: "65%" }} aria-hidden="true" />
+            </article>
+          ))}
+        </div>
+      ) : !articles.length ? (
+        <div className="amz-card workspace-empty"><Newspaper size={22} className="mx-auto mb-1" />No articles have been loaded.</div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {articles.map((a) => (
+            <article key={a.id} className="amz-card tile-card p-4 flex flex-col justify-between gap-3">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] text-[var(--muted)]">
+                  <span className="font-semibold text-[#21563b] uppercase tracking-wide">{a.source}</span>
+                  <span>{formatAdminDate(a.published_at || a.created_at)}</span>
+                </div>
+                <h2 className="text-sm font-bold leading-snug">{a.headline_en}</h2>
+                <p className="text-xs text-[var(--muted)] line-clamp-3 leading-relaxed">{a.summary_en}</p>
+              </div>
+
+              <div className="flex items-center justify-between pt-2.5 border-t border-[var(--line)] text-[11px]">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="badge badge-neutral uppercase">{a.category}</span>
+                  {a.related_crop && (
+                    <span className="badge badge-good"><Sprout size={11} /> {a.related_crop}</span>
+                  )}
+                </div>
+                {safeSourceUrl(a.source_url) && (
+                  <a href={safeSourceUrl(a.source_url) ?? undefined} target="_blank" rel="noreferrer" className="panel-link">
+                    Source <ExternalLink size={12} />
+                  </a>
+                )}
+              </div>
+            </article>
+          ))}
         </div>
       )}
 
-      {!loading && !error && !articles.length ? <div className="amz-card workspace-empty">No articles have been loaded.</div> : null}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {articles.map((a) => (
-          <div key={a.id} className="amz-card p-4 flex flex-col justify-between gap-2">
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] text-amazon-secondary">
-                <span className="font-semibold text-amazon-navy">{a.source}</span>
-                <span className="font-mono">
-                  {formatAdminDate(a.published_at || a.created_at)}
-                </span>
-              </div>
-              <h2 className="text-sm font-bold text-amazon-primary leading-snug">
-                {a.headline_en}
-              </h2>
-              <p className="text-xs text-gray-600 line-clamp-3">{a.summary_en}</p>
-            </div>
-
-            <div className="flex items-center justify-between pt-2 border-t border-gray-100 text-[11px]">
-              <div className="flex items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded bg-gray-100 text-gray-700 font-mono uppercase">
-                  {a.category}
-                </span>
-                {a.related_crop && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-medium">
-                    <Sprout className="w-3 h-3" />
-                    {a.related_crop}
-                  </span>
-                )}
-              </div>
-              {safeSourceUrl(a.source_url) && (
-                <a
-                  href={safeSourceUrl(a.source_url) ?? undefined}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-blue-700 hover:underline inline-flex items-center gap-1 font-medium"
-                >
-                  Source <ExternalLink className="w-3 h-3" />
-                </a>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
+      {scraping ? <p className="source-note"><AlertTriangle size={14} /> The scraper is running. This can take up to a minute; the list refreshes automatically when it finishes.</p> : null}
     </div>
   );
 }

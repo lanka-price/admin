@@ -2,31 +2,31 @@
 
 ## Product intent & audience
 
-- Analytics/monitoring dashboard for data pipelines: metrics overview, source coverage charts, activity log, data quality checks, records, and a scraper tool.
+- Analytics/monitoring workspace for agri/data pipelines: main dashboard, price analysis (inline corrections, verified PDF prices, forecasts, anomaly flags), records with inspector, scraper runs, agri news, source library, engagement (push sending/publishing), activity log.
 - Audience works with data ingestion/monitoring; values at-a-glance health of sources and audit checks.
 
 ## Brand personality & voice
 
-- "Green, editorial" look — calm, data-forward, not flashy. Professional, understated copy.
+- "Green, editorial" look — calm, data-forward, not flashy. Professional, understated, plain-language copy (e.g., publish actions explained in simple terms).
 
 ## Visual design & UX direction
 
-- Green design language throughout; editorial feel rather than heavy SaaS styling.
-- Patterns to keep: skeleton/shimmer loading states for cards, charts, tables; animated count-up metric numbers; hover micro-interactions (card lift, link arrow nudge, pulsing live status dot, animated chart bars).
-- Data quality: summary banner ("all checks passed") plus severity-coded cards (green = clean, amber = flagged).
-- Source freshness visualized as small lag bars (green = current, amber = stale).
-- Chart tooltips styled with colored swatches matching each source.
-- Dashboard page is the polish reference; other pages (charts, records, scraper) still unpolished.
+- Single green design system across ALL pages now (2024 full redesign replaced earlier gray/orange/blue inconsistencies).
+- Shared page header pattern on every page: dark green icon tile, title, one-line description, page actions (refresh/export/run) right-aligned.
+- Conventions: green tab underline systems (no orange accents), consistent status badges, styled modals (centered dialogs, no raw JSON dumps), toggle switches over checkboxes, labeled form fields, skeleton/shimmer loading states everywhere, styled toasts.
+- Micro-interactions: card lift on hover, animated count-ups, lag bars, pulsing live dots, terminal-styled log output (scraper console in deep forest green).
+- Chart tooltips with colored swatches per source; brand palette throughout.
+- Data quality: summary banner + severity-coded cards (green = clean, amber = flagged).
 
 ## Decisions, constraints & rationale
 
 - Framework: Next.js.
-- Prefer incremental polish that preserves existing structure/design language over redesigns.
-- Careful with full-file rewrites in a page component — a past rewrite dropped the `Status` import and broke the build; verify imports after large edits.
-- Clean up dead code left behind by iterative edits (e.g., unused metric fields) rather than leaving convoluted blocks.
-- Build verification (`next build`) used as the compile check; runtime/data behavior only verifiable in user preview.
+- Full visual redesign completed while preserving all working logic (corrections, exports, scraper runs, push, publishing) — presentation/logic separation was the guiding principle.
+- Prefer incremental polish over redesigns when possible; the full rebuild was user-requested due to poor UX on non-dashboard pages.
+- Careful with full-file rewrites in page components — a past rewrite dropped the `Status` import and broke the build; verify imports after large edits.
+- Clean up dead code from iterative edits; use `next build` as compile check; runtime/data behavior only verifiable in user preview.
 
 ## Open questions & assumptions
 
-- Assumed user wants the dashboard's existing green aesthetic retained, not replaced.
-- Whether to extend the same polish (skeletons, animations, severity coding) to charts, records, and scraper pages is unanswered.
+- Assumed user's "redesign all" meant visual/UX overhaul keeping features intact — confirmed by approach taken.
+- Awaiting user feedback on the new unified design system; further refinements likely per-page.
