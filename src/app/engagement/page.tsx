@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Bell, ImagePlus, Megaphone, RefreshCw, Save, Send } from "lucide-react";
+import { Bell, ImagePlus, Megaphone, RefreshCw, Save, Send, CheckCircle2, AlertTriangle } from "lucide-react";
+import PageHeader from "@/components/layout/PageHeader";
 
 type BannerForm = {
   enabled: boolean;
@@ -52,7 +53,7 @@ export default function EngagementPage() {
   const [pushBody, setPushBody] = useState("");
   const [pushImage, setPushImage] = useState("");
   const [tokenCount, setTokenCount] = useState<number | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
+  const [status, setStatus] = useState<{ text: string; good: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -67,12 +68,12 @@ export default function EngagementPage() {
         setBanner({ ...emptyBanner, ...(rc.parameters.home_banner || {}) });
         setPopup({ ...emptyPopup, ...(rc.parameters.home_popup || {}) });
       } else if (!rc.success) {
-        setStatus(`Remote Config: ${rc.error}`);
+        setStatus({ text: `Remote Config: ${rc.error}`, good: false });
       }
       if (push.success) setTokenCount(push.tokenCount);
-      else if (!status) setStatus(`Push tokens: ${push.error}`);
+      else if (!status) setStatus({ text: `Push tokens: ${push.error}`, good: false });
     } catch (e) {
-      setStatus(e instanceof Error ? e.message : "Failed to load engagement settings");
+      setStatus({ text: e instanceof Error ? e.message : "Failed to load engagement settings", good: false });
     } finally {
       setBusy(false);
     }
@@ -95,9 +96,9 @@ export default function EngagementPage() {
       if (target === "banner") setBanner((b) => ({ ...b, imageUrl: json.publicUrl }));
       if (target === "popup") setPopup((p) => ({ ...p, imageUrl: json.publicUrl }));
       if (target === "push") setPushImage(json.publicUrl);
-      setStatus("Image uploaded to Supabase Storage (engagement bucket).");
+      setStatus({ text: "Image uploaded.", good: true });
     } catch (e) {
-      setStatus(e instanceof Error ? e.message : "Upload failed");
+      setStatus({ text: e instanceof Error ? e.message : "Upload failed", good: false });
     } finally {
       setBusy(false);
     }
@@ -114,9 +115,9 @@ export default function EngagementPage() {
       });
       const json = await res.json();
       if (!json.success) throw new Error(json.error || "Publish failed");
-      setStatus(`Remote Config published (version ${json.version?.versionNumber ?? "ok"}).`);
+      setStatus({ text: `Published to Remote Config (version ${json.version?.versionNumber ?? "ok"}).`, good: true });
     } catch (e) {
-      setStatus(e instanceof Error ? e.message : "Publish failed");
+      setStatus({ text: e instanceof Error ? e.message : "Publish failed", good: false });
     } finally {
       setBusy(false);
     }
@@ -137,9 +138,9 @@ export default function EngagementPage() {
       });
       const json = await res.json();
       if (!json.success) throw new Error(json.error || "Send failed");
-      setStatus(`Push sent to ${json.successCount}/${json.tokenCount} devices (${json.failureCount} failed).`);
+      setStatus({ text: `Push sent to ${json.successCount}/${json.tokenCount} devices (${json.failureCount} failed).`, good: true });
     } catch (e) {
-      setStatus(e instanceof Error ? e.message : "Send failed");
+      setStatus({ text: e instanceof Error ? e.message : "Send failed", good: false });
     } finally {
       setBusy(false);
     }
@@ -147,80 +148,134 @@ export default function EngagementPage() {
 
   return (
     <div className="space-y-4">
-      <div className="amz-card p-4 flex flex-col md:flex-row justify-between gap-3">
-        <div>
-          <h1 className="text-base font-bold text-amazon-primary flex items-center gap-2">
-            <Megaphone className="w-5 h-5 text-amazon-orange" />
-            Mobile engagement
-          </h1>
-          <p className="text-xs text-amazon-secondary">
-            Push via Firebase Cloud Messaging · Banner &amp; popup via Remote Config · Images in Supabase Storage.
-            App id <code className="font-mono">com.lankalk.price</code> · Project <code className="font-mono">lanka-price</code>.
-          </p>
-        </div>
-        <button onClick={load} disabled={busy} className="amz-btn-secondary inline-flex items-center gap-2">
-          <RefreshCw className={`w-4 h-4 ${busy ? "animate-spin" : ""}`} /> Refresh
+      <PageHeader icon={Megaphone} title="Mobile engagement" subtitle="Push notifications, home banner, and popup drawer for the mobile app.">
+        <button onClick={load} disabled={busy} className="btn-secondary">
+          <RefreshCw size={15} className={busy ? "animate-spin" : undefined} /> Refresh
         </button>
-      </div>
+      </PageHeader>
 
-      {status ? <div className="amz-card p-3 text-sm text-amazon-primary">{status}</div> : null}
+      {status ? (
+        <div className={`toast ${status.good ? "toast-good" : "toast-error"}`} role="status">
+          {status.good ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />} {status.text}
+        </div>
+      ) : null}
 
-      <div className="amz-card p-4 space-y-3">
-        <h2 className="font-bold text-sm flex items-center gap-2"><Bell className="w-4 h-4" /> Push notification</h2>
-        <p className="text-xs text-amazon-secondary">Registered devices: {tokenCount ?? "—"}</p>
-        <input className="amz-input w-full" placeholder="Title" value={pushTitle} onChange={(e) => setPushTitle(e.target.value)} />
-        <textarea className="amz-input w-full min-h-[80px]" placeholder="Body" value={pushBody} onChange={(e) => setPushBody(e.target.value)} />
-        <div className="flex flex-wrap gap-2 items-center">
-          <label className="amz-btn-secondary inline-flex items-center gap-2 cursor-pointer">
-            <ImagePlus className="w-4 h-4" /> Image
-            <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && upload("push", e.target.files[0])} />
-          </label>
-          {pushImage ? <span className="text-xs truncate max-w-md">{pushImage}</span> : null}
-          <button onClick={sendPush} disabled={busy || !pushTitle || !pushBody} className="amz-btn-primary inline-flex items-center gap-2 ml-auto">
-            <Send className="w-4 h-4" /> Send to devices
+      <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-4 items-start">
+        <section className="dashboard-panel amz-card space-y-3">
+          <div className="panel-header !p-0">
+            <div><h2 className="flex items-center gap-1.5"><Bell size={15} /> Push notification</h2><p>Sent through Firebase Cloud Messaging</p></div>
+            <span className="badge badge-neutral">{tokenCount == null ? "—" : `${tokenCount} devices`}</span>
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor="push-title">Title</label>
+            <input id="push-title" className="amz-input" placeholder="Title" value={pushTitle} onChange={(e) => setPushTitle(e.target.value)} />
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor="push-body">Body</label>
+            <textarea id="push-body" className="amz-input min-h-[80px]" placeholder="Body" value={pushBody} onChange={(e) => setPushBody(e.target.value)} />
+          </div>
+          <div className="flex flex-wrap gap-2 items-center">
+            <label className="btn-secondary cursor-pointer">
+              <ImagePlus size={15} /> Image
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && upload("push", e.target.files[0])} />
+            </label>
+            {pushImage ? <span className="text-xs text-[var(--muted)] truncate max-w-[220px]">{pushImage}</span> : null}
+            <button onClick={sendPush} disabled={busy || !pushTitle || !pushBody} className="btn-primary ml-auto">
+              <Send size={15} /> Send to devices
+            </button>
+          </div>
+        </section>
+
+        <section className="dashboard-panel amz-card space-y-3">
+          <div className="panel-header !p-0">
+            <div><h2>Publish</h2><p>Banner and popup go live together</p></div>
+          </div>
+          <p className="text-xs text-[var(--muted)] leading-relaxed">
+            Publishing writes both the home banner and the popup drawer to Firebase Remote Config at once. Images upload to app storage as you attach them.
+          </p>
+          <button onClick={saveRemoteConfig} disabled={busy} className="btn-cta w-full">
+            <Save size={15} /> Publish banner &amp; popup
           </button>
-        </div>
+        </section>
       </div>
 
-      <div className="grid md:grid-cols-2 gap-4">
-        <div className="amz-card p-4 space-y-2">
-          <h2 className="font-bold text-sm">Home banner (Remote Config)</h2>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={banner.enabled} onChange={(e) => setBanner({ ...banner, enabled: e.target.checked })} /> Enabled</label>
-          <input className="amz-input w-full" placeholder="Title" value={banner.title} onChange={(e) => setBanner({ ...banner, title: e.target.value })} />
-          <textarea className="amz-input w-full min-h-[70px]" placeholder="Body" value={banner.body} onChange={(e) => setBanner({ ...banner, body: e.target.value })} />
-          <input className="amz-input w-full" placeholder="CTA label" value={banner.ctaLabel} onChange={(e) => setBanner({ ...banner, ctaLabel: e.target.value })} />
-          <input className="amz-input w-full" placeholder="CTA URL" value={banner.ctaUrl} onChange={(e) => setBanner({ ...banner, ctaUrl: e.target.value })} />
-          <label className="amz-btn-secondary inline-flex items-center gap-2 cursor-pointer w-fit">
-            <ImagePlus className="w-4 h-4" /> Upload banner image
-            <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && upload("banner", e.target.files[0])} />
-          </label>
-          {banner.imageUrl ? <p className="text-xs break-all">{banner.imageUrl}</p> : null}
-        </div>
+      <div className="grid md:grid-cols-2 gap-4 items-start">
+        <section className="dashboard-panel amz-card space-y-3">
+          <div className="panel-header !p-0">
+            <div><h2>Home banner</h2><p>Shown at the top of the app home screen</p></div>
+            <label className="switch"><input type="checkbox" checked={banner.enabled} onChange={(e) => setBanner({ ...banner, enabled: e.target.checked })} /><i aria-hidden="true" /> <span className="sr-only">Enabled</span></label>
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor="banner-title">Title</label>
+            <input id="banner-title" className="amz-input" placeholder="Title" value={banner.title} onChange={(e) => setBanner({ ...banner, title: e.target.value })} />
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor="banner-body">Body</label>
+            <textarea id="banner-body" className="amz-input min-h-[70px]" placeholder="Body" value={banner.body} onChange={(e) => setBanner({ ...banner, body: e.target.value })} />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="field">
+              <label className="field-label" htmlFor="banner-cta-label">Button label</label>
+              <input id="banner-cta-label" className="amz-input" placeholder="CTA label" value={banner.ctaLabel} onChange={(e) => setBanner({ ...banner, ctaLabel: e.target.value })} />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="banner-cta-url">Button URL</label>
+              <input id="banner-cta-url" className="amz-input" placeholder="CTA URL" value={banner.ctaUrl} onChange={(e) => setBanner({ ...banner, ctaUrl: e.target.value })} />
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2 items-center">
+            <label className="btn-secondary cursor-pointer">
+              <ImagePlus size={15} /> Upload image
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && upload("banner", e.target.files[0])} />
+            </label>
+            {banner.imageUrl ? <span className="text-xs text-[var(--muted)] truncate max-w-[220px]">{banner.imageUrl}</span> : null}
+          </div>
+        </section>
 
-        <div className="amz-card p-4 space-y-2">
-          <h2 className="font-bold text-sm">Popup drawer (Remote Config)</h2>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={popup.enabled} onChange={(e) => setPopup({ ...popup, enabled: e.target.checked })} /> Enabled</label>
-          <input className="amz-input w-full" placeholder="Stable id (for once_per_id)" value={popup.id} onChange={(e) => setPopup({ ...popup, id: e.target.value })} />
-          <input className="amz-input w-full" placeholder="Title" value={popup.title} onChange={(e) => setPopup({ ...popup, title: e.target.value })} />
-          <textarea className="amz-input w-full min-h-[70px]" placeholder="Body" value={popup.body} onChange={(e) => setPopup({ ...popup, body: e.target.value })} />
-          <select className="amz-input w-full" value={popup.frequency} onChange={(e) => setPopup({ ...popup, frequency: e.target.value as PopupForm["frequency"] })}>
-            <option value="once_per_id">Once per id</option>
-            <option value="once_per_day">Once per day</option>
-            <option value="always">Always</option>
-          </select>
-          <input className="amz-input w-full" placeholder="CTA label" value={popup.ctaLabel} onChange={(e) => setPopup({ ...popup, ctaLabel: e.target.value })} />
-          <input className="amz-input w-full" placeholder="CTA URL" value={popup.ctaUrl} onChange={(e) => setPopup({ ...popup, ctaUrl: e.target.value })} />
-          <label className="amz-btn-secondary inline-flex items-center gap-2 cursor-pointer w-fit">
-            <ImagePlus className="w-4 h-4" /> Upload popup image
-            <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && upload("popup", e.target.files[0])} />
-          </label>
-          {popup.imageUrl ? <p className="text-xs break-all">{popup.imageUrl}</p> : null}
-        </div>
+        <section className="dashboard-panel amz-card space-y-3">
+          <div className="panel-header !p-0">
+            <div><h2>Popup drawer</h2><p>Appears when the app is opened</p></div>
+            <label className="switch"><input type="checkbox" checked={popup.enabled} onChange={(e) => setPopup({ ...popup, enabled: e.target.checked })} /><i aria-hidden="true" /> <span className="sr-only">Enabled</span></label>
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor="popup-id">Stable id (used for &ldquo;once per id&rdquo;)</label>
+            <input id="popup-id" className="amz-input" placeholder="welcome" value={popup.id} onChange={(e) => setPopup({ ...popup, id: e.target.value })} />
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor="popup-title">Title</label>
+            <input id="popup-title" className="amz-input" placeholder="Title" value={popup.title} onChange={(e) => setPopup({ ...popup, title: e.target.value })} />
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor="popup-body">Body</label>
+            <textarea id="popup-body" className="amz-input min-h-[70px]" placeholder="Body" value={popup.body} onChange={(e) => setPopup({ ...popup, body: e.target.value })} />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="field">
+              <label className="field-label" htmlFor="popup-frequency">Show frequency</label>
+              <select id="popup-frequency" className="amz-select" value={popup.frequency} onChange={(e) => setPopup({ ...popup, frequency: e.target.value as PopupForm["frequency"] })}>
+                <option value="once_per_id">Once per id</option>
+                <option value="once_per_day">Once per day</option>
+                <option value="always">Always</option>
+              </select>
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="popup-cta-label">Button label</label>
+              <input id="popup-cta-label" className="amz-input" placeholder="CTA label" value={popup.ctaLabel} onChange={(e) => setPopup({ ...popup, ctaLabel: e.target.value })} />
+            </div>
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor="popup-cta-url">Button URL</label>
+            <input id="popup-cta-url" className="amz-input" placeholder="CTA URL" value={popup.ctaUrl} onChange={(e) => setPopup({ ...popup, ctaUrl: e.target.value })} />
+          </div>
+          <div className="flex flex-wrap gap-2 items-center">
+            <label className="btn-secondary cursor-pointer">
+              <ImagePlus size={15} /> Upload image
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && upload("popup", e.target.files[0])} />
+            </label>
+            {popup.imageUrl ? <span className="text-xs text-[var(--muted)] truncate max-w-[220px]">{popup.imageUrl}</span> : null}
+          </div>
+        </section>
       </div>
-
-      <button onClick={saveRemoteConfig} disabled={busy} className="amz-btn-primary inline-flex items-center gap-2">
-        <Save className="w-4 h-4" /> Publish banner &amp; popup to Remote Config
-      </button>
     </div>
   );
 }

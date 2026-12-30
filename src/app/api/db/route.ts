@@ -1,6 +1,25 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 
+function priceQuality(row: { price_low: number | null; price_high: number | null; price_avg: number | null; source_pdf: string | null }) {
+  const flags: string[] = [];
+  const low = row.price_low == null ? null : Number(row.price_low);
+  const high = row.price_high == null ? null : Number(row.price_high);
+  const average = row.price_avg == null ? null : Number(row.price_avg);
+  const hasLow = low != null && Number.isFinite(low);
+  const hasHigh = high != null && Number.isFinite(high);
+  const hasAverage = average != null && Number.isFinite(average);
+
+  if (!hasAverage) flags.push("Missing average");
+  if (!hasLow || !hasHigh) flags.push("Missing range");
+  if (hasLow && hasHigh && low > high) flags.push("Inverted range");
+  if (hasAverage && hasLow && average < low) flags.push("Average below low");
+  if (hasAverage && hasHigh && average > high) flags.push("Average above high");
+  if (!row.source_pdf) flags.push("Missing source file");
+
+  return { quality_status: flags.length ? "REVIEW" : "READY", quality_flags: flags };
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const action = searchParams.get("action") || "stats";
@@ -37,37 +56,75 @@ export async function GET(request: Request) {
       const category = (searchParams.get("category") || "all").trim();
       const offset = (page - 1) * limit;
 
+      const [commodityCatalog, marketCatalog] = await Promise.all([
+        supabase.from("commodity").select("id, name, canonical_name, category, unit").order("name", { ascending: true }).limit(1000),
+        supabase.from("market").select("id, name, district, province").order("name", { ascending: true }).limit(1000),
+      ]);
+      if (commodityCatalog.error) throw new Error(commodityCatalog.error.message);
+      if (marketCatalog.error) throw new Error(marketCatalog.error.message);
+
+      const commodities = commodityCatalog.data ?? [];
+      const markets = marketCatalog.data ?? [];
+      const commodityById = new Map(commodities.map((commodity) => [commodity.id, commodity]));
+      const marketById = new Map(markets.map((marketRow) => [marketRow.id, marketRow]));
+      const matchingCommodityIds = commodities
+        .filter((commodity) => !search || [commodity.name, commodity.canonical_name, commodity.category].some((value) => value?.toLowerCase().includes(search.toLowerCase())))
+        .map((commodity) => commodity.id);
+      const matchingMarketIds = markets
+        .filter((marketRow) => !search || [marketRow.name, marketRow.district, marketRow.province].some((value) => value?.toLowerCase().includes(search.toLowerCase())))
+        .map((marketRow) => marketRow.id);
+
       let query = supabase
-        .from("v_clean_prices")
-        .select(
-          "id, date, commodity_id, commodity_name, category, market_id, market_name, district, source_id, price_type, price_low, price_high, price_avg, unit",
-          { count: "estimated" }
-        )
+        .from("price")
+        .select("id, date, commodity_id, market_id, source_id, price_type, price_low, price_high, price_avg, unit, source_pdf", { count: "exact" })
         .order("date", { ascending: false })
         .order("id", { ascending: false })
         .range(offset, offset + limit - 1);
 
+      if (market !== "all") {
+        const marketIds = markets.filter((marketRow) => marketRow.name.toLowerCase().includes(market.toLowerCase())).map((marketRow) => marketRow.id);
+        query = marketIds.length ? query.in("market_id", marketIds) : query.eq("id", -1);
+      }
+      if (category !== "all") {
+        const categoryIds = commodities.filter((commodity) => commodity.category === category).map((commodity) => commodity.id);
+        query = categoryIds.length ? query.in("commodity_id", categoryIds) : query.eq("id", -1);
+      }
       if (search) {
         const escaped = search.slice(0, 100).replace(/[^\p{L}\p{M}\p{N} .&'-]/gu, "").trim();
-        if (escaped) query = query.or(`commodity_name.ilike.%${escaped}%,market_name.ilike.%${escaped}%,source_id.ilike.%${escaped}%`);
-      }
-      if (market && market !== "all") {
-        query = query.ilike("market_name", `%${market}%`);
-      }
-      if (category && category !== "all") {
-        query = query.eq("category", category);
+        if (escaped) {
+          const clauses = [`source_id.ilike.%${escaped}%`, `source_pdf.ilike.%${escaped}%`];
+          if (matchingCommodityIds.length) clauses.push(`commodity_id.in.(${matchingCommodityIds.join(",")})`);
+          if (matchingMarketIds.length) clauses.push(`market_id.in.(${matchingMarketIds.join(",")})`);
+          query = query.or(clauses.join(","));
+        }
       }
 
       const { data, count, error } = await query;
       if (error) throw new Error(error.message);
 
-      const total = count ?? (data?.length ?? 0);
+      const records = (data ?? []).map((row) => ({
+        ...row,
+        commodity_name: commodityById.get(row.commodity_id)?.name ?? `Commodity #${row.commodity_id}`,
+        category: commodityById.get(row.commodity_id)?.category ?? "Uncategorised",
+        market_name: marketById.get(row.market_id)?.name ?? `Market #${row.market_id}`,
+        district: marketById.get(row.market_id)?.district ?? null,
+        ...priceQuality(row),
+      }));
+      const qualitySummary = records.reduce((summary, row) => {
+        if (row.quality_status === "REVIEW") summary.review += 1;
+        row.quality_flags.forEach((flag: string) => { summary.flags[flag] = (summary.flags[flag] ?? 0) + 1; });
+        return summary;
+      }, { review: 0, flags: {} as Record<string, number> });
+
+      const total = count ?? records.length;
       return NextResponse.json({
         success: true,
-        records: data ?? [],
+        records,
         total,
         page,
         totalPages: Math.max(1, Math.ceil(total / limit)),
+        qualitySummary,
+        catalogCounts: { commodities: commodities.length, markets: markets.length },
       });
     }
 
