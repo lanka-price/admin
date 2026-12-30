@@ -313,21 +313,19 @@ export async function POST(request: Request) {
     const supabase = getSupabaseAdmin();
     const { data, error } = await supabase
       .from("price")
-      .upsert(
-        {
-          date,
-          commodity_id: Number(commodity_id),
-          market_id: Number(market_id),
-          source_id: source_id || "HARTI",
-          price_type: price_type || "wholesale",
-          price_low: price_low === "" || price_low === null || price_low === undefined ? null : Number(price_low),
-          price_high: price_high === "" || price_high === null || price_high === undefined ? null : Number(price_high),
-          price_avg: Number(price_avg),
-          unit: unit || "Rs/kg",
-          source_pdf: String(source_pdf).trim(),
-        },
-        { onConflict: "source_id,date,commodity_id,market_id,price_type,unit" }
-      )
+      // public.price is a view: its insert trigger replaces an existing observation.
+      .insert({
+        date,
+        commodity_id: Number(commodity_id),
+        market_id: Number(market_id),
+        source_id: source_id || "HARTI",
+        price_type: price_type || "wholesale",
+        price_low: price_low === "" || price_low === null || price_low === undefined ? null : Number(price_low),
+        price_high: price_high === "" || price_high === null || price_high === undefined ? null : Number(price_high),
+        price_avg: Number(price_avg),
+        unit: unit || "Rs/kg",
+        source_pdf: String(source_pdf).trim(),
+      })
       .select("id, date, price_avg")
       .single();
 
