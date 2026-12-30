@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, ChartNoAxesCombined, Database, FileText, LayoutDashboard, Leaf, Megaphone, Newspaper, Workflow } from "lucide-react";
+import { Activity, Bot, ChartNoAxesCombined, Database, FileText, LayoutDashboard, Leaf, Megaphone, Newspaper, Workflow } from "lucide-react";
 
 export const navigation = [
   { label: "Overview", href: "/", icon: LayoutDashboard },
   { label: "Price analysis", href: "/charts", icon: ChartNoAxesCombined },
   { label: "Records", href: "/database", icon: Database },
   { label: "Scraper runs", href: "/scraper", icon: Workflow },
+  { label: "Agent corpus", href: "/agent", icon: Bot },
   { label: "Source library", href: "/pdf-viewer", icon: FileText },
   { label: "Agri news", href: "/news", icon: Newspaper },
   { label: "Engagement", href: "/engagement", icon: Megaphone },
