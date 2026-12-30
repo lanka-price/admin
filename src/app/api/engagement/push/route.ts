@@ -4,6 +4,13 @@ import { APP_PACKAGE, messaging } from "@/lib/firebaseAdmin";
 
 export const runtime = "nodejs";
 
+function tokenStoreError() {
+  return NextResponse.json(
+    { success: false, error: "Push registration storage is unavailable. Check the Supabase engagement migration." },
+    { status: 503 }
+  );
+}
+
 /** POST { title, body, imageUrl?, data?, platform? } — send FCM to registered tokens. */
 export async function POST(req: NextRequest) {
   try {
@@ -21,7 +28,7 @@ export async function POST(req: NextRequest) {
     }
     const { data: rows, error } = await query.limit(500);
     if (error) {
-      return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+      return tokenStoreError();
     }
     const tokens = (rows ?? []).map((r) => r.token as string).filter(Boolean);
     if (!tokens.length) {
@@ -75,7 +82,7 @@ export async function GET() {
       .from("push_tokens")
       .select("id", { count: "exact", head: true })
       .eq("app_id", APP_PACKAGE);
-    if (error) throw error;
+    if (error) return tokenStoreError();
     return NextResponse.json({ success: true, tokenCount: count ?? 0, appId: APP_PACKAGE });
   } catch (err) {
     return NextResponse.json(
